@@ -62,40 +62,61 @@ async function testSupabaseConnection() {
 
 // محاولة الاتصال عند تحميل الصفحة
 document.addEventListener('DOMContentLoaded', () => {
+  if (!navigator.onLine) { setSyncStatus('no-network'); }
   if (initSupabase()) {
     testSupabaseConnection().then(connected => {
-      if (connected) {
-        setSyncStatus('synced');
-      } else {
-        setSyncStatus('offline');
-      }
+      setSyncStatus(connected ? 'synced' : (navigator.onLine ? 'error' : 'no-network'));
     });
+  } else {
+    // المكتبة لم تُحمَّل (بلا إنترنت غالباً): اللعب المحلي شغّال، ونقولها صراحة
+    setSyncStatus(navigator.onLine ? 'offline' : 'no-network');
   }
+});
+
+// انقطاع الشبكة وعودتها أثناء اللعب يظهران فوراً بدل أن تبقى «متزامن» كاذبة
+window.addEventListener('offline', () => setSyncStatus('no-network'));
+window.addEventListener('online', () => {
+  if (!supa) { setSyncStatus('offline'); return; }
+  setSyncStatus('syncing');
+  testSupabaseConnection().then(ok => setSyncStatus(ok ? 'synced' : 'error'));
 });
 
 /* ============================= CLOUD SYNC FUNCTIONS ============================= */
 
-function setSyncStatus(status) {
-  const el = document.getElementById('syncStatus');
-  if (!el) return;
+/*
+  حالة الاتصال كما يراها اللاعب. كل حالة نصّ صريح (لا لون وحده)، ومعه
+  `title` يشرح ماذا يعني للّعب. `lastSyncStatus` يُقرأ في لوحة الإدارة.
+*/
+let lastSyncStatus = 'connecting';
 
-  switch (status) {
-    case 'synced':
-      el.textContent = '☁️ متزامن';
-      el.style.color = 'var(--teamA)';
-      break;
-    case 'syncing':
-      el.textContent = '🔄 جاري المزامنة...';
-      el.style.color = 'var(--muted)';
-      break;
-    case 'error':
-      el.textContent = '⚠️ خطأ بالمزامنة';
-      el.style.color = 'var(--clay)';
-      break;
-    default:
-      el.textContent = '📴 وضع محلي';
-      el.style.color = 'var(--muted)';
-  }
+const SYNC_STATES = {
+  connecting:   { text: '⏳ جاري الاتصال…',   color: 'var(--muted)',
+                  tip: 'نحاول الوصول للسحابة — اللعب المحلي متاح الآن' },
+  synced:       { text: '☁️ متصل',            color: 'var(--teamA)',
+                  tip: 'متصل بالسحابة — الأونلاين والحساب متاحان' },
+  syncing:      { text: '🔄 جاري المزامنة…',  color: 'var(--muted)',
+                  tip: 'يُحدَّث البنك والإعدادات من السحابة' },
+  error:        { text: '⚠️ تعذّر الاتصال',    color: 'var(--gold-soft)',
+                  tip: 'السحابة لا تردّ — اللعب المحلي شغّال، والأونلاين قد يتعثّر' },
+  'no-network': { text: '📴 بلا إنترنت',       color: 'var(--gold-soft)',
+                  tip: 'لا اتصال بالإنترنت — اللعب على جهاز واحد شغّال بالكامل' },
+  offline:      { text: '📴 وضع محلي',         color: 'var(--muted)',
+                  tip: 'بلا سحابة — اللعب على جهاز واحد شغّال' }
+};
+
+function setSyncStatus(status) {
+  const st = SYNC_STATES[status] || SYNC_STATES.offline;
+  lastSyncStatus = SYNC_STATES[status] ? status : 'offline';
+
+  // الترويسة ولوحة الإدارة معاً — كانتا تتشاركان id واحداً فلا تتحدّث الثانية
+  ['syncStatus', 'adminSyncStatus'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = st.text;
+    el.style.color = st.color;
+    el.title = st.tip;
+    el.dataset.state = lastSyncStatus;
+  });
 }
 
 // دالة عامة للحصول على البيانات من Supabase

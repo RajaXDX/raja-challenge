@@ -37,17 +37,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Reem+Kufi:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- ?v= رقم الإصدار: غيّره عند أي تعديل حتى تصل النسخة الجديدة للمتصفحات بدون Ctrl+Shift+R -->
-  <link rel="stylesheet" href="css/style.css?v=20261021a">
-  <link rel="stylesheet" href="css/responsive.css?v=20261021a">
+  <link rel="stylesheet" href="css/style.css?v=20261129d">
+  <link rel="stylesheet" href="css/responsive.css?v=20261129d">
 </head>
 <!-- data-screen يُحدَّث في showScreen؛ القيمة هنا للحظة ما قبل أول استدعاء -->
 <body data-screen="screen-home">
 
 <div class="sadu"></div>
 <header>
-  <button class="admin-gear" id="adminGearBtn" onclick="openAdmin()" title="لوحة الإدارة">⚙️</button>
+  <button class="admin-gear" id="adminGearBtn" onclick="openAdmin()" title="لوحة الإدارة" aria-label="لوحة الإدارة">⚙️</button>
   <div class="header-corner">
-    <span id="syncStatus" class="sync-indicator">📴 وضع محلي</span>
+    <button type="button" class="sound-toggle" id="soundToggle" onclick="toggleSound()"
+            aria-pressed="false" title="الأصوات">🔊</button>
+    <span id="syncStatus" class="sync-indicator" role="status" aria-live="polite">⏳ جاري الاتصال…</span>
     <div class="auth-state" id="authState" style="display:none;"></div>
   </div>
   <div class="brand-row">
@@ -126,16 +128,46 @@
     </div>
 
     <div class="home-buttons">
-      <button class="btn-main btn-primary home-cta" onclick="goToModeSelect()">
-        <span>لعبة جديدة</span>
-        <span class="cta-arrow">←</span>
+      <!-- مباراة محلية محفوظة لم تنتهِ — يظهر فقط حين توجد (renderResumeCard) -->
+      <button class="btn-main btn-primary home-cta home-resume" id="homeResumeBtn"
+              style="display:none;" onclick="resumeLocalMatch()">
+        <span class="cta-text">
+          <span>▶ واصل المباراة</span>
+          <small id="homeResumeInfo"></small>
+        </span>
+        <span class="cta-arrow" aria-hidden="true">←</span>
       </button>
 
-      <div class="home-grid">
-        <button class="btn-main btn-secondary" onclick="goToProfile()">إحصائياتي</button>
-        <button class="btn-main btn-secondary" id="friendsHomeBtn" onclick="goToFriends()">الأصدقاء</button>
-        <button class="btn-main btn-secondary" onclick="goToRooms()">الرومات</button>
-        <button class="btn-main btn-secondary" onclick="showAbout()">عن اللعبة</button>
+      <button class="btn-main btn-primary home-cta" id="homeLocalBtn" onclick="startLocalMode()">
+        <span class="cta-text">
+          <span>لعبة على هذا الجهاز</span>
+          <small>بلا حساب — فريقان يتناوبان على جهاز واحد</small>
+        </span>
+        <span class="cta-arrow" aria-hidden="true">←</span>
+      </button>
+
+      <div class="home-online" role="group" aria-labelledby="homeOnlineLabel">
+        <div class="home-online-label" id="homeOnlineLabel">🌐 أونلاين — كل لاعب من جهازه <span class="home-online-note">(يحتاج حساباً مجانياً)</span></div>
+        <div class="home-online-row">
+          <button class="btn-main btn-secondary" onclick="homeCreateRoom()">➕ أنشئ روم</button>
+          <button class="btn-main btn-secondary" onclick="homeJoinRoom()">🔑 ادخل برمز</button>
+        </div>
+      </div>
+
+      <nav class="home-grid" aria-label="المزيد">
+        <button class="btn-main btn-ghost" onclick="goToProfile()">📊 إحصائياتي</button>
+        <button class="btn-main btn-ghost" id="friendsHomeBtn" onclick="goToFriends()">🤝 الأصدقاء</button>
+        <button class="btn-main btn-ghost" onclick="showMatchHistory()">🗂️ سجل المباريات</button>
+        <button class="btn-main btn-ghost" onclick="showAbout()">📖 عن اللعبة</button>
+      </nav>
+    </div>
+
+    <!-- دعوة تثبيت اختيارية: تظهر مرة بعد عدة زيارات ولها زرّ «لا، شكراً» دائم -->
+    <div class="home-install" id="homeInstall" style="display:none;" role="region" aria-label="تثبيت اللعبة">
+      <span>📲 ثبّت اللعبة على جهازك لتفتح أسرع وتعمل بلا إنترنت في الوضع المحلي</span>
+      <div class="home-install-actions">
+        <button class="btn-main btn-secondary" id="homeInstallBtn">تثبيت</button>
+        <button class="btn-main btn-ghost" id="homeInstallNo">لا، شكراً</button>
       </div>
     </div>
 
@@ -449,7 +481,7 @@
       <div class="about-block">
         <div class="about-block-title">من أين يأتي البنك</div>
         <ul class="about-list">
-          <li><b>اثنان وعشرون ملف JSON</b> في مجلد <code>data/</code> تُدمج عند التشغيل، والمكرّر يُسقط.</li>
+          <li><b><span id="aboutFileCount">عدة</span> ملفات JSON</b> في مجلد <code>data/</code> تُدمج عند التشغيل، والمكرّر يُسقط.</li>
           <li>ما يضيفه المشرف من لوحة الإدارة يُحفظ في Supabase ويصل باقي الأجهزة بالمزامنة.</li>
           <li>الأسئلة والفئات المسحوبة مسجّلة في قائمتَي سحب، فلا تعود من أي مصدر.</li>
         </ul>
@@ -460,6 +492,7 @@
         <div class="about-table-wrap">
           <table class="about-table" id="aboutCatTable"></table>
         </div>
+        <p class="about-soon" id="aboutSoon"></p>
       </div>
     </section>
   </div>
@@ -502,8 +535,9 @@
       <span>روم جديدة</span>
     </button>
     <div class="room-code-join">
-      <input type="text" id="roomCodeInput" placeholder="أدخل كود الروم..." maxlength="6">
-      <input type="text" id="playerNameInput" placeholder="اسمك...">
+      <input type="text" id="roomCodeInput" placeholder="أدخل كود الروم..." maxlength="6"
+             aria-label="كود الروم" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input type="text" id="playerNameInput" placeholder="اسمك..." aria-label="اسمك" maxlength="20">
       <button class="btn-main btn-primary" onclick="joinRoomByCode()">الدخول</button>
     </div>
   </div>
@@ -572,19 +606,44 @@
 
 <!-- شاشة الإعداد -->
 <div class="screen" id="screen-setup">
-  <div class="step-title">حدد معلومات الفرق</div>
-  <div class="step-sub">اكتب اسم كل فريق واختر 3 وسائل مساعدة</div>
+  <ol class="steps-bar" aria-label="خطوات الإعداد">
+    <li class="on" aria-current="step"><b>1</b> الفرق والوسائل</li>
+    <li><b>2</b> الفئات والإعدادات</li>
+  </ol>
+  <div class="step-title">الفرق ووسائل المساعدة</div>
+  <div class="step-sub">اكتب اسم كل فريق واختر وسائله — أو «بدء سريع» ونختار عنكم</div>
+
+  <div class="setup-tools">
+    <button type="button" class="btn-main btn-secondary quick-start" onclick="quickStart()">⚡ بدء سريع</button>
+    <div class="timer-row ll-count-row">
+      <span class="timer-label" id="llCountLabel">🧰 الوسائل لكل فريق</span>
+      <div class="timer-picker" id="llCountPicker" role="group" aria-labelledby="llCountLabel"></div>
+    </div>
+  </div>
+
+  <details class="ll-help">
+    <summary>وش تسوي كل وسيلة؟ ومتى تُستعمل؟</summary>
+    <p>تختارونها <b>الآن</b>، وتستعملونها <b>أثناء أي سؤال مفتوح</b> بالضغط على أيقونتها تحت اسم الفريق في لوحة النتيجة.
+       كل وسيلة مرة واحدة طوال اللعبة، ويُطلب تأكيد قبل استهلاكها، ووسيلة واحدة فقط على السؤال الواحد.</p>
+    <ul id="llHelpList"></ul>
+  </details>
+
   <div class="setup-container">
     <div class="setup-row" id="teamsSetupContainer"></div>
   </div>
+  <div class="setup-hint" id="setupHint" aria-live="polite"></div>
   <div class="nav-buttons">
     <button class="btn-main btn-ghost" onclick="goToHome()">← رجوع</button>
-    <button class="btn-main btn-primary" onclick="goToCategories()" id="nextSetupBtn">التالي →</button>
+    <button class="btn-main btn-primary" onclick="goToCategories()" id="nextSetupBtn">التالي: الفئات →</button>
   </div>
 </div>
 
 <!-- شاشة اختيار الفئات -->
 <div class="screen" id="screen-categories">
+  <ol class="steps-bar local-only" aria-label="خطوات الإعداد">
+    <li class="done"><b>✓</b> الفرق والوسائل</li>
+    <li class="on" aria-current="step"><b>2</b> الفئات والإعدادات</li>
+  </ol>
   <div class="step-title">اختر فئات الجولة</div>
   <div class="step-sub">اختر 6 فئات — هي لوحة الجولة</div>
   <div class="cat-toolbar" id="customCatToolbar" style="display:none;">
@@ -592,15 +651,17 @@
     <button class="add-cat-btn" onclick="addCustomCategory()">+ إضافة فئة</button>
   </div>
   <div class="timer-row">
-    <span class="timer-label">⏱️ وقت السؤال</span>
-    <div class="timer-picker" id="timerPicker"></div>
+    <span class="timer-label" id="timerLabel">⏱️ وقت السؤال</span>
+    <div class="timer-picker" id="timerPicker" role="group" aria-labelledby="timerLabel"></div>
   </div>
   <div class="timer-row">
-    <span class="timer-label">💰 سؤال المراهنة الأخير</span>
-    <div class="timer-picker"><button class="timer-opt" id="betToggle">مفعّل ✓</button></div>
+    <span class="timer-label" id="betLabel">💰 سؤال المراهنة الأخير</span>
+    <div class="timer-picker"><button type="button" class="timer-opt" id="betToggle" aria-labelledby="betLabel betToggle">مفعّل ✓</button></div>
   </div>
-  <div class="cat-grid" id="catGrid"></div>
-  <div class="selection-status" id="selStatus"></div>
+  <div class="cat-grid" id="catGrid" role="group" aria-label="الفئات الجاهزة"></div>
+  <div class="cat-soon" id="catSoon"></div>
+  <div class="selection-status" id="selStatus" aria-live="polite"></div>
+  <div class="setup-summary" id="setupSummary"></div>
   <div class="nav-buttons">
     <button class="btn-main btn-ghost" onclick="backFromCategories()">← رجوع</button>
     <button class="btn-main btn-primary" id="startBtn" onclick="startGame()" disabled>ابدأ اللعبة 🎮</button>
@@ -611,7 +672,7 @@
 <div class="screen" id="screen-game">
   <div class="game-header">
     <!-- صفّ واحد كما في تصميم 3a: فريق، ثم شارة الدور، ثم الفريق الآخر -->
-    <div class="scoreboard" id="scoreboard">
+    <div class="scoreboard" id="scoreboard" aria-live="polite">
       <div class="team-card A" id="teamCardA">
         <div class="team-name" id="gameNameA">الفريق الأول</div>
         <div class="team-score" id="scoreA">0</div>
@@ -625,7 +686,7 @@
       </div>
     </div>
     <div class="game-actions">
-      <button class="reset-btn" id="adjustScoresBtn" onclick="openScoreAdjust()">⚖️ تعديل النقاط</button>
+      <button class="reset-btn" id="adjustScoresBtn" onclick="openScoreAdjust()" aria-haspopup="dialog">⚖️ تعديل النقاط</button>
       <button class="reset-btn" onclick="exitToHomeConfirm()">🏠 القائمة الرئيسية</button>
       <button class="reset-btn" onclick="backToSetupConfirm()">↺ لعبة جديدة</button>
     </div>
@@ -657,7 +718,8 @@
     <div class="nav-buttons">
       <button class="btn-main btn-ghost" onclick="goToHome()">← الرئيسية</button>
       <button class="btn-main btn-secondary" onclick="shareResult()">📤 شارك النتيجة</button>
-      <button class="btn-main btn-primary" onclick="playAgain()">🔄 لعبة جديدة</button>
+      <button class="btn-main btn-secondary" onclick="playAgain()">⚙️ لعبة بإعدادات جديدة</button>
+      <button class="btn-main btn-primary" id="replaySameBtn" onclick="replaySameSettings()">🔄 أعدها بنفس الإعدادات</button>
     </div>
 
     <!--
@@ -873,9 +935,10 @@
 </div>
 
 <!-- نافذة الأسئلة -->
-<div class="overlay" id="overlay">
-  <div class="qcard">
-    <button class="btn-close" onclick="closeQuestion()">✕</button>
+<div class="overlay" id="overlay" aria-hidden="true">
+  <div class="qcard" role="dialog" aria-modal="true" aria-labelledby="qcat" tabindex="-1">
+    <button class="btn-close" onclick="closeQuestion()" aria-label="أغلق السؤال وارجع للوحة (الخلية تبقى مفتوحة)"
+            title="رجوع للوحة — الخلية تبقى مفتوحة">✕</button>
     <div class="topline">
       <!--
         البلاغ ملاصق لاسم الفئة عمداً: وضعُه في طرف الشريط يوقعه فوق زرّ
@@ -883,28 +946,28 @@
         يجب أن يصل إليه أي لاعب لا المضيف وحده.
       -->
       <div class="qcat-wrap">
-        <div class="qcat" id="qcat"></div>
+        <div class="qcat" id="qcat" tabindex="-1"></div>
         <button type="button" class="q-report" onclick="openQuestionReport()"
                 title="بلّغ عن خطأ في هذا السؤال" aria-label="بلّغ عن خطأ في هذا السؤال">🚩</button>
       </div>
-      <div class="qtimer" id="qtimer"></div>
+      <div class="qtimer" id="qtimer" role="timer" aria-live="off"></div>
       <div class="qpoints" id="qpoints"></div>
     </div>
-    <div class="lifeline-banner" id="lifelineBanner" style="display:none;"></div>
-    <div id="qbody">
+    <div class="lifeline-banner" id="lifelineBanner" style="display:none;" role="status"></div>
+    <div id="qbody" aria-live="polite">
       <div class="qimg" id="qimg"></div>
       <div class="qtext" id="qtext"></div>
       <div class="atext" id="atext"></div>
     </div>
     <div class="corners" id="cornersBar">
-      <div class="corner" id="answerCorner">
-        <span class="corner-label">الإجابة</span>
-        <button class="btn btn-answer" id="toggleAnswerBtn" onclick="toggleAnswer()">عرض الإجابة</button>
+      <div class="corner corner-step1" id="answerCorner">
+        <span class="corner-label"><b class="step-no">1</b> اكشف الإجابة</span>
+        <button class="btn btn-answer" id="toggleAnswerBtn" onclick="toggleAnswer()" aria-controls="atext" aria-expanded="false">عرض الإجابة</button>
       </div>
-      <div class="corner">
-        <span class="corner-label">إعطاء النقاط</span>
+      <div class="corner corner-step2">
+        <span class="corner-label"><b class="step-no">2</b> من جاوب صح؟</span>
         <div id="awardButtons"></div>
-        <button class="btn btn-skip" onclick="award(null)">بدون نقاط</button>
+        <button class="btn btn-skip" onclick="award(null)">➖ بدون نقاط لأحد</button>
       </div>
     </div>
   </div>
@@ -919,19 +982,19 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <!-- ملفات JS الرئيسية -->
-<script src="js/supabase-config.js?v=20261020a"></script>
-<script src="js/utils.js?v=20261020a"></script>
-<script src="js/auth.js?v=20261020a"></script>
-<script src="js/bans.js?v=20261020a"></script>
-<script src="js/friends.js?v=20261020a"></script>
-<script src="js/profile.js?v=20261021a"></script>
-<script src="js/game.js?v=20261020a"></script>
-<script src="js/admin.js?v=20261020a"></script>
-<script src="js/sync.js?v=20261020a"></script>
-<script src="js/rooms.js?v=20261020a"></script>
-<script src="js/chat.js?v=20261021a"></script>
-<script src="js/about.js?v=20261020a"></script>
-<script src="js/feedback.js?v=20261021a"></script>
+<script src="js/supabase-config.js?v=20261129d"></script>
+<script src="js/utils.js?v=20261129d"></script>
+<script src="js/auth.js?v=20261129d"></script>
+<script src="js/bans.js?v=20261129d"></script>
+<script src="js/friends.js?v=20261129d"></script>
+<script src="js/profile.js?v=20261129d"></script>
+<script src="js/game.js?v=20261129d"></script>
+<script src="js/admin.js?v=20261129d"></script>
+<script src="js/sync.js?v=20261129d"></script>
+<script src="js/rooms.js?v=20261129d"></script>
+<script src="js/chat.js?v=20261129d"></script>
+<script src="js/about.js?v=20261129d"></script>
+<script src="js/feedback.js?v=20261129d"></script>
 
 <!-- التثبيت والعمل بلا إنترنت. الفشل هنا لا يمنع اللعب إطلاقاً -->
 <script>

@@ -142,24 +142,70 @@ const DIFFKEY = ['easy', 'medium', 'hard'];
 
 /* ============================= TEAM SETUP ============================= */
 
+/*
+  عدد وسائل المساعدة لكل فريق — 3 هو اللعب التقليدي (الافتراضي)، ويمكن
+  تقليلها أو إطفاؤها كلياً لمن يريد جولة أقصر أو «صافية». الاختيار محفوظ
+  على الجهاز، ولا يغيّر شيئاً في القواعد ما لم يغيّره اللاعب بنفسه.
+*/
+const LIFELINE_COUNT_CHOICES = [3, 2, 1, 0];
+let lifelineCount = (() => {
+  const v = Number(loadJSON('mr_ll_count', 3));
+  return LIFELINE_COUNT_CHOICES.includes(v) ? v : 3;
+})();
+
+function setLifelineCount(n) {
+  readTeamNames();
+  lifelineCount = LIFELINE_COUNT_CHOICES.includes(n) ? n : 3;
+  saveJSON('mr_ll_count', lifelineCount);
+  ['A', 'B'].forEach(t => {
+    teamSetup[t].lifelines = teamSetup[t].lifelines.slice(0, lifelineCount);
+  });
+  Sound.click();
+  renderTeamSetup();
+}
+
+function renderLifelineCountPicker() {
+  const wrap = document.getElementById('llCountPicker');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  LIFELINE_COUNT_CHOICES.forEach(n => {
+    const b = createElement('button', {
+      type: 'button',
+      class: `timer-opt${n === lifelineCount ? ' active' : ''}`,
+      'aria-pressed': String(n === lifelineCount)
+    }, n === 0 ? 'بدون وسائل' : `${n}${n === 3 ? ' (الأصل)' : ''}`);
+    b.onclick = () => setLifelineCount(n);
+    wrap.appendChild(b);
+  });
+}
+
 function renderTeamSetup() {
   const container = document.getElementById('teamsSetupContainer');
   if (!container) return;
 
+  renderLifelineCountPicker();
+  const help = document.getElementById('llHelpList');
+  if (help && !help.children.length) {
+    help.innerHTML = LIFELINES.map(l =>
+      `<li><span aria-hidden="true">${l.ic}</span> <b>${l.name}</b> — ${escapeHtml(l.desc)}</li>`).join('');
+  }
   container.innerHTML = '';
 
   ['A', 'B'].forEach(team => {
+    const ord = team === 'A' ? 'الأول' : 'الثاني';
     const teamDiv = createElement('div', { class: `team-setup ${team}` }, `
-      <label>${team === 'A' ? '🟢' : '🟡'} اسم الفريق ${team === 'A' ? 'الأول' : 'الثاني'}</label>
-      <input type="text" id="setupName${team}" placeholder="الفريق ${team === 'A' ? 'الأول' : 'الثاني'}" value="${escapeHtml(teamSetup[team].name)}">
-      <div class="lifelines-label">وسائل المساعدة (اختر 3)</div>
-      <div class="lifelines" id="lifelines${team}"></div>
-      <div class="lifeline-count" id="count${team}">0 / 3</div>
+      <label for="setupName${team}">${team === 'A' ? '🟢' : '🟡'} اسم الفريق ${ord}</label>
+      <input type="text" id="setupName${team}" maxlength="24" autocomplete="off"
+             placeholder="الفريق ${ord}" value="${escapeHtml(teamSetup[team].name)}">
+      ${lifelineCount > 0 ? `
+        <div class="lifelines-label" id="llLabel${team}">وسائل المساعدة (اختر ${lifelineCount})</div>
+        <div class="lifelines" id="lifelines${team}" role="group" aria-labelledby="llLabel${team}"></div>
+        <div class="lifeline-count" id="count${team}" aria-live="polite"></div>
+      ` : '<div class="lifelines-off">جولة بلا وسائل مساعدة</div>'}
     `);
 
     container.appendChild(teamDiv);
-
-    renderLifelineChips(team);
+    if (lifelineCount > 0) renderLifelineChips(team);
   });
 
   updateTeamSetupStatus();
@@ -170,32 +216,45 @@ function renderLifelineChips(team) {
   if (!wrap) return;
 
   wrap.innerHTML = '';
+  const full = teamSetup[team].lifelines.length >= lifelineCount;
   LIFELINES.forEach(l => {
-    const chip = createElement('div', { class: 'lifeline-chip' }, `
-      <span class="ic">${l.ic}</span>${l.name}
-    `);
-    chip.onclick = () => toggleLifeline(team, l.key, chip);
+    const on = teamSetup[team].lifelines.includes(l.key);
+    // زرّ حقيقي بحالة محدد/غير محدد يقرؤها قارئ الشاشة، والشرح في title
+    const chip = createElement('button', {
+      type: 'button',
+      class: `lifeline-chip${on ? ' sel' : ''}${!on && full ? ' full' : ''}`,
+      'aria-pressed': String(on),
+      'aria-label': `${l.name}: ${l.desc}`,
+      title: l.desc
+    }, `<span class="ic" aria-hidden="true">${l.ic}</span>${l.name}`);
+    chip.onclick = () => toggleLifeline(team, l.key);
     wrap.appendChild(chip);
   });
 
   updateLifelineDisplay(team);
 }
 
-function toggleLifeline(team, key, chipEl) {
-  Sound.select();
+function toggleLifeline(team, key) {
   const arr = teamSetup[team].lifelines;
   const idx = arr.indexOf(key);
 
   if (idx > -1) {
     arr.splice(idx, 1);
-    chipEl.classList.remove('sel');
   } else {
-    if (arr.length >= 3) return;
+    if (arr.length >= lifelineCount) {
+      Sound.skip?.();
+      uiAlert(`لكل فريق ${lifelineCount === 1 ? 'وسيلة واحدة' : lifelineCount + ' وسائل'} — شِل وحدة قبل ما تختار غيرها`);
+      return;
+    }
     arr.push(key);
-    chipEl.classList.add('sel');
   }
+  Sound.select();
 
-  updateLifelineDisplay(team);
+  // إعادة رسم المجموعة تحدّث aria-pressed وحالة «ممتلئ» معاً، ثم نُرجع التركيز
+  renderLifelineChips(team);
+  const chips = document.querySelectorAll(`#lifelines${team} .lifeline-chip`);
+  const i = LIFELINES.findIndex(l => l.key === key);
+  chips[i]?.focus();
   updateTeamSetupStatus();
 }
 
@@ -203,31 +262,62 @@ function updateLifelineDisplay(team) {
   const count = teamSetup[team].lifelines.length;
   const countEl = document.getElementById(`count${team}`);
   if (countEl) {
-    countEl.textContent = `${count} / 3`;
+    countEl.textContent = count === lifelineCount
+      ? `✅ ${count} / ${lifelineCount} — جاهز`
+      : `${count} / ${lifelineCount} مختارة`;
+    countEl.classList.toggle('done', count === lifelineCount);
   }
 }
 
 function updateTeamSetupStatus() {
   const nextBtn = document.getElementById('nextSetupBtn');
-  const validA = teamSetup.A.lifelines.length === 3;
-  const validB = teamSetup.B.lifelines.length === 3;
+  const validA = teamSetup.A.lifelines.length === lifelineCount;
+  const validB = teamSetup.B.lifelines.length === lifelineCount;
   if (nextBtn) {
     nextBtn.disabled = !validA || !validB;
   }
+  const hint = document.getElementById('setupHint');
+  if (hint) {
+    hint.textContent = (validA && validB)
+      ? ''
+      : `باقي: ${[!validA && 'الفريق الأول', !validB && 'الفريق الثاني'].filter(Boolean).join(' و')} يختار ${lifelineCount === 1 ? 'وسيلته' : 'وسائله'}`;
+  }
+}
+
+function readTeamNames() {
+  const a = document.getElementById('setupNameA');
+  const b = document.getElementById('setupNameB');
+  if (a) teamSetup.A.name = a.value.trim() || 'الفريق الأول';
+  if (b) teamSetup.B.name = b.value.trim() || 'الفريق الثاني';
 }
 
 function goToCategories() {
   Sound.click();
-  teamSetup.A.name = document.getElementById('setupNameA')?.value?.trim() || 'الفريق الأول';
-  teamSetup.B.name = document.getElementById('setupNameB')?.value?.trim() || 'الفريق الثاني';
+  readTeamNames();
 
-  if (teamSetup.A.lifelines.length < 3 || teamSetup.B.lifelines.length < 3) {
-    uiAlert('لازم كل فريق يختار 3 وسائل مساعدة بالضبط');
+  if (teamSetup.A.lifelines.length !== lifelineCount || teamSetup.B.lifelines.length !== lifelineCount) {
+    uiAlert(`لازم كل فريق يختار ${lifelineCount} ${lifelineCount === 1 ? 'وسيلة' : 'وسائل'} مساعدة`);
     return;
   }
 
   showScreen('screen-categories');
   renderCatGrid();
+}
+
+/*
+  بدء سريع: وسائل وفئات عشوائية جاهزة — ثم يصل اللاعب لشاشة الفئات **ليراها
+  ويعدّلها** قبل أن يبدأ. لا يبدأ اللعب من وراء ظهره، والقواعد هي نفسها.
+*/
+function quickStart() {
+  readTeamNames();
+  ['A', 'B'].forEach(t => {
+    teamSetup[t].lifelines = shuffleArray(LIFELINES.map(l => l.key)).slice(0, lifelineCount);
+  });
+  selectedCats = shuffleArray(bankStats().ready.slice()).slice(0, MAX_CATS);
+  Sound.start?.();
+  showScreen('screen-categories');
+  renderCatGrid();
+  uiAlert('⚡ اخترنا لكم وسائل و6 فئات عشوائية — عدّلوا ما تبون ثم «ابدأ»');
 }
 
 /* ============================= CATEGORY SELECTION ============================= */
@@ -241,10 +331,32 @@ function renderCatGrid() {
   const grid = document.getElementById('catGrid');
   if (!grid) return;
 
+  /*
+    الجاهزة أولاً، والفارغة («قريباً») في قسم مستقل تحتها بأزرار معطّلة
+    ومشروحة — كانت تُخلط بالجاهزة وتُنقر ثم يظهر تنبيه بعد النقر.
+  */
+  const { ready, soon } = bankStats();
+  // شريط الخطوتين للمحلي وحده: الأونلاين يصل هنا من شاشة الروم لا من إعداد الفرق
+  const steps = document.querySelector('#screen-categories .steps-bar');
+  if (steps) steps.hidden = isOnlineGame();
+  // فئة مختارة سابقاً صارت فارغة (سُحبت أسئلتها): تُشال من الاختيار
+  selectedCats = selectedCats.filter(sc => ready.some(c => c.name === sc.name));
+
   grid.innerHTML = '';
-  CATEGORIES.forEach(c => {
-    grid.appendChild(makeCatCard(c));
-  });
+  ready.forEach(c => grid.appendChild(makeCatCard(c)));
+
+  const soonBox = document.getElementById('catSoon');
+  if (soonBox) {
+    soonBox.innerHTML = '';
+    soonBox.style.display = soon.length ? '' : 'none';
+    if (soon.length) {
+      soonBox.appendChild(createElement('div', { class: 'cat-soon-title', id: 'catSoonTitle' },
+        `🔜 قريباً — ${soon.length === 1 ? 'فئة' : soon.length + ' فئات'} بلا أسئلة بعد، لا تُختار حتى تُملأ`));
+      const row = createElement('div', { class: 'cat-grid cat-grid-soon' });
+      soon.forEach(c => row.appendChild(makeCatCard(c, true)));
+      soonBox.appendChild(row);
+    }
+  }
   updateSelStatus();
 }
 
@@ -351,44 +463,39 @@ function renderHiddenCats() {
   box.appendChild(row);
 }
 
-function makeCatCard(c) {
-  const sel = selectedCats.some(s => s.name === c.name);
-  const soon = categoryQuestionCount(c.name) === 0;
+function makeCatCard(c, soon = false) {
+  const sel = !soon && selectedCats.some(sc => sc.name === c.name);
 
-  const card = createElement('div', {
-    class: `cat-pick${sel ? ' sel' : ''}${soon ? ' soon' : ''}`
+  // زرّ حقيقي: يصل بلوحة المفاتيح، وقارئ الشاشة يعلن «محدد/غير محدد»
+  const card = createElement('button', {
+    type: 'button',
+    class: `cat-pick${sel ? ' sel' : ''}${soon ? ' soon' : ''}`,
+    'aria-label': soon ? `${c.name} — قريباً، بلا أسئلة بعد` : c.name
   }, `
-    <div class="check">✓</div>
-    <span class="ic">${c.ic}</span>
-    <div class="nm">${escapeHtml(c.name)}</div>
-    ${soon ? '<div class="soon-tag">قريباً</div>' : ''}
+    <span class="check" aria-hidden="true">✓</span>
+    <span class="ic" aria-hidden="true">${escapeHtml(c.ic)}</span>
+    <span class="nm">${escapeHtml(c.name)}</span>
+    ${soon ? '<span class="soon-tag">قريباً</span>' : ''}
   `);
 
-  card.onclick = () => {
-    /*
-      فئة بلا أسئلة لا تُختار.
+  if (soon) {
+    card.disabled = true;
+    card.title = 'ما فيها أسئلة بعد — تُفتح حين تُملأ';
+    return card;
+  }
 
-      كانت تُختار عادية، فيقع اللاعب وسط الجلسة على نموذج «أضف سؤالاً» بدل
-      سؤال — وهو مخرج المطوّر لا مخرج اللاعب. والفئات الفارغة اليوم أربع
-      (نشيد وطني والثلاث المصوّرة) تنتظر مقاطع المستخدم وصوره.
-    */
-    if (soon) {
-      Sound.skip?.();
-      uiAlert(`«${c.name}» ما فيها أسئلة بعد — قريباً`);
-      return;
-    }
-    toggleCategory(c, card);
-  };
-
+  card.setAttribute('aria-pressed', String(sel));
+  card.onclick = () => toggleCategory(c, card);
   return card;
 }
 
 function toggleCategory(c, card) {
-  const idx = selectedCats.findIndex(s => s.name === c.name);
+  const idx = selectedCats.findIndex(sc => sc.name === c.name);
   if (idx > -1) {
     Sound.select();
     selectedCats.splice(idx, 1);
     card.classList.remove('sel');
+    card.setAttribute('aria-pressed', 'false');
   } else {
     if (selectedCats.length >= MAX_CATS) {
       Sound.skip?.();
@@ -398,6 +505,7 @@ function toggleCategory(c, card) {
     Sound.select();
     selectedCats.push(c);
     card.classList.add('sel');
+    card.setAttribute('aria-pressed', 'true');
   }
   updateSelStatus();
 }
@@ -432,7 +540,7 @@ function updateSelStatus() {
   if (status) {
     status.innerHTML = n >= MAX_CATS
       ? `اخترت <b>${n} / ${MAX_CATS}</b> — اللوحة كاملة ✅`
-      : `اخترت <b>${n} / ${MAX_CATS}</b> فئة`;
+      : `اخترت <b>${n} / ${MAX_CATS}</b> فئة${n ? '' : ' — اختر فئة واحدة على الأقل'}`;
   }
 
   // بعد أن صار السقف 6 لم تعد اللوحة تُقسَّم لجولات، فتبويب الجولة الواحدة زينة
@@ -443,6 +551,36 @@ function updateSelStatus() {
   if (startBtn) {
     startBtn.disabled = n < 1;
   }
+  renderSetupSummary();
+}
+
+/*
+  ملخّص قبل البدء: كل ما اختاره اللاعبون في سطور قليلة فوق زرّ «ابدأ» —
+  الفرق ووسائلها، والمؤقّت، والمراهنة، وعدد الفئات. لا مفاجأة بعد البدء.
+*/
+function renderSetupSummary() {
+  const box = document.getElementById('setupSummary');
+  if (!box) return;
+
+  const online = isOnlineGame();
+  const llIcons = t => teamSetup[t].lifelines
+    .map(k => LIFELINES.find(l => l.key === k)?.ic || '').join(' ') || 'بلا وسائل';
+  const teamsLine = online
+    ? `🟢 ${escapeHtml(getTeamName('A'))} ضد 🟡 ${escapeHtml(getTeamName('B'))}`
+    : `🟢 ${escapeHtml(teamSetup.A.name)} <span class="ss-ll">${llIcons('A')}</span> ضد 🟡 ${escapeHtml(teamSetup.B.name)} <span class="ss-ll">${llIcons('B')}</span>`;
+  const n = selectedCats.length;
+  const short = n > 0 && n < MAX_CATS
+    ? `<div class="ss-warn">اللوحة ${n === 1 ? 'فئة واحدة' : n === 2 ? 'فئتان' : n + ' فئات'} فقط = ${n * CELLS_PER_CAT} أسئلة (الأصل ${MAX_CATS} فئات)</div>`
+    : '';
+
+  box.innerHTML = `
+    <div class="ss-title">📋 ملخّص الجولة</div>
+    <div class="ss-line">${teamsLine}</div>
+    <div class="ss-line">⏱️ ${questionSeconds ? questionSeconds + ' ثانية للسؤال' : 'بلا مؤقّت'}
+      · 💰 ${betEnabled ? 'سؤال مراهنة في الختام' : 'بلا مراهنة'}
+      · 🗂️ ${n} / ${MAX_CATS} فئات</div>
+    ${short}
+  `;
 }
 
 /* ============================= START GAME ============================= */
@@ -502,6 +640,7 @@ function startGame() {
   }
   applyViewerRestrictions();
   announceStartingTeam();
+  saveLocalMatch();
 }
 
 /* ============================= TURN HANDLING ============================= */
@@ -626,6 +765,7 @@ function isGameFinished() {
   الجهاز لا اللاعب.
 */
 function saveLastGame(a, b, nameA, nameB) {
+  if (!historyEnabled()) return;
   const tie = a === b;
   saveJSON('mr_last_game', {
     tie,
@@ -696,7 +836,12 @@ function showEndScreen() {
   }
 
   renderEndSummary();
+  // «بنفس الإعدادات» للمحلي وحده: في الأونلاين المضيف يقرّر من اللوبي
+  const replayBtn = document.getElementById('replaySameBtn');
+  if (replayBtn) replayBtn.style.display = isOnlineGame() ? 'none' : '';
   saveLastGame(a, b, nameA, nameB);
+  if (!isOnlineGame()) clearLocalMatch();
+  recordMatchHistory(a, b, nameA, nameB);
 
   // التقييم يُبنى قبل عرض الشاشة فلا يقفز أمام اللاعب بعد ظهورها
   renderEndRating?.();
@@ -755,6 +900,22 @@ async function shareResult() {
   window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
 }
 
+/*
+  إعادة المباراة بنفس الإعدادات (المحلي): نفس الفرق والوسائل والفئات
+  والمؤقّت والمراهنة — بأسئلة جديدة (ذاكرة `mr_seen_questions` تتجنّب المعروض).
+  الأونلاين يرجع للوبي كما كان، فالمضيف هو من يقرّر.
+*/
+function replaySameSettings() {
+  if (isOnlineGame()) { playAgain(); return; }
+  Sound.click();
+  const cats = (rounds || []).flat().filter(Boolean);
+  if (!cats.length) { playAgain(); return; }
+  const ready = bankStats().ready;
+  selectedCats = cats.filter(c => ready.some(r => r.name === c.name));
+  if (!selectedCats.length) { playAgain(); return; }
+  startGame();
+}
+
 // زر "لعبة جديدة" من شاشة النهاية
 function playAgain() {
   Sound.click();
@@ -801,20 +962,32 @@ function renderLifelineDisplay() {
     if (!wrap) return;
 
     wrap.innerHTML = '';
-    teamSetup[team].lifelines.forEach(key => {
+    const own = teamSetup[team].lifelines;
+    const left = own.filter(k => !lifelineUsed[team].includes(k)).length;
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', `وسائل ${getTeamName(team)}: باقي ${left} من ${own.length}`);
+    wrap.title = own.length ? `باقي ${left} من ${own.length}` : '';
+
+    own.forEach(key => {
       const l = LIFELINES.find(x => x.key === key);
+      if (!l) return;
       const used = lifelineUsed[team].includes(key);
-      const el = createElement('div', {
+      // زرّ لا div: يصل بلوحة المفاتيح، والمستخدَمة معطّلة ومشطوبة ومعلنة نصّاً
+      const el = createElement('button', {
+        type: 'button',
         class: `ic${used ? ' used' : ''}`,
-        title: l.name
+        title: used ? `${l.name} — استُعملت` : `${l.name}: ${l.desc}`,
+        'aria-label': used ? `${l.name} — استُعملت` : `استعمل ${l.name}`
       }, l.ic);
 
-      if (!used) {
-        el.onclick = () => useLifeline(team, key);
-      }
+      if (used) el.disabled = true;
+      else el.onclick = () => useLifeline(team, key);
 
       wrap.appendChild(el);
     });
+    if (own.length) {
+      wrap.appendChild(createElement('span', { class: 'll-left', 'aria-hidden': 'true' }, `${left}/${own.length}`));
+    }
   });
 }
 
@@ -841,11 +1014,16 @@ function openScoreAdjust() {
   if (!canAdjustScores()) { uiAlert('المضيف وحده يقدر يعدّل النقاط'); return; }
 
   const overlay = createElement('div', { class: 'ui-modal-overlay' });
-  const box = createElement('div', { class: 'ui-modal adjust-modal' }, `
+  // النقاط قبل فتح الصندوق — زرّ «تراجع» يعيدها كما كانت بضغطة
+  const before = { A: Number(scores.A) || 0, B: Number(scores.B) || 0 };
+
+  const box = createElement('div', { class: 'ui-modal adjust-modal', 'aria-label': 'تعديل نقاط الفريقين' }, `
     <div class="ui-modal-msg">⚖️ تعديل نقاط الفريقين</div>
-    <div class="adjust-steps" id="adjustSteps"></div>
+    <div class="adjust-note">كل ضغطة تُطبَّق فوراً. قبل التعديل: ${escapeHtml(getTeamName('A'))} ${before.A} · ${escapeHtml(getTeamName('B'))} ${before.B}</div>
+    <div class="adjust-steps" id="adjustSteps" role="group" aria-label="مقدار التعديل"></div>
     <div class="adjust-rows" id="adjustRows"></div>
     <div class="ui-modal-actions">
+      <button class="btn-main btn-ghost" data-act="undo">↩ تراجع عن التعديلات</button>
       <button class="btn-main btn-primary" data-act="ok">تم</button>
     </div>
   `);
@@ -853,13 +1031,22 @@ function openScoreAdjust() {
   overlay.appendChild(box);
   document.body.appendChild(overlay);
   requestAnimationFrame(() => overlay.classList.add('show'));
+  openModalFocus(overlay, box, box.querySelector('[data-act="ok"]'));
 
   const close = () => {
     overlay.classList.remove('show');
     setTimeout(() => overlay.remove(), 180);
+    restoreFocus(overlay);
+    saveLocalMatch();
   };
   box.querySelector('[data-act="ok"]').onclick = close;
+  box.querySelector('[data-act="undo"]').onclick = () => {
+    ['A', 'B'].forEach(t => {
+      if ((Number(scores[t]) || 0) !== before[t]) adjustScore(t, before[t] - (Number(scores[t]) || 0), box);
+    });
+  };
   overlay.onclick = e => { if (e.target === overlay) close(); };
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 
   renderScoreAdjust(box);
 }
@@ -871,7 +1058,8 @@ function renderScoreAdjust(box) {
     ADJUST_STEPS.forEach(v => {
       const b = createElement('button', {
         type: 'button',
-        class: `timer-opt${v === adjustStep ? ' active' : ''}`
+        class: `timer-opt${v === adjustStep ? ' active' : ''}`,
+        'aria-pressed': String(v === adjustStep)
       }, String(v));
       b.onclick = () => { adjustStep = v; Sound.click(); renderScoreAdjust(box); };
       steps.appendChild(b);
@@ -883,13 +1071,14 @@ function renderScoreAdjust(box) {
   rows.innerHTML = '';
 
   ['A', 'B'].forEach(team => {
+    const nm = escapeHtml(getTeamName(team));
     const row = createElement('div', { class: `adjust-row ${team}` }, `
-      <button type="button" class="adjust-btn plus">+</button>
+      <button type="button" class="adjust-btn plus" aria-label="زِد ${nm} ${adjustStep}">+</button>
       <div class="adjust-team">
-        <div class="adjust-name">${escapeHtml(getTeamName(team))}</div>
-        <div class="adjust-score" data-score="${team}">${Number(scores[team]) || 0}</div>
+        <div class="adjust-name">${nm}</div>
+        <div class="adjust-score" data-score="${team}" aria-live="polite">${Number(scores[team]) || 0}</div>
       </div>
-      <button type="button" class="adjust-btn minus">−</button>
+      <button type="button" class="adjust-btn minus" aria-label="اخصم من ${nm} ${adjustStep}">−</button>
     `);
     row.querySelector('.minus').onclick = () => adjustScore(team, -adjustStep, box);
     row.querySelector('.plus').onclick  = () => adjustScore(team,  adjustStep, box);
@@ -957,6 +1146,7 @@ async function useLifeline(team, key) {
   renderAwardButtons();   // الحفرة تعطّل أزرار الفريق الآخر
 
   if (key === 'sadeeq') startFriendCall();
+  saveLocalMatch();
   if (key === 'istareeh') {
     // تخطٍّ فوري بلا نقاط مع بقاء الدور مع نفس الفريق
     award(null, { keepTurn: true });
@@ -1044,9 +1234,11 @@ function renderTimerPicker() {
   wrap.innerHTML = '';
   TIMER_CHOICES.forEach(sec => {
     const b = createElement('button', {
-      class: `timer-opt${sec === questionSeconds ? ' active' : ''}`
+      type: 'button',
+      class: `timer-opt${sec === questionSeconds ? ' active' : ''}`,
+      'aria-pressed': String(sec === questionSeconds)
     }, sec === 0 ? 'بدون مؤقّت' : `${sec} ثانية`);
-    b.onclick = () => setQuestionSeconds(sec);
+    b.onclick = () => { setQuestionSeconds(sec); renderSetupSummary(); };
     wrap.appendChild(b);
   });
 }
@@ -1137,11 +1329,12 @@ function clearActiveLifeline() {
 }
 
 async function backToSetupConfirm() {
-  if (await uiConfirm('بدء لعبة جديدة؟ بيروح كل التقدم الحالي')) {
+  if (await uiConfirm('بدء لعبة جديدة؟ بيروح كل التقدم الحالي', 'نعم، لعبة جديدة', 'أكمل المباراة')) {
     selectedCats = [];
     questionCache = {};
     resetBetState();
     resetRoundLog();
+    if (!isOnlineGame()) clearLocalMatch();
     goToSetup();
   }
 }
@@ -1150,11 +1343,13 @@ async function backToSetupConfirm() {
 // لاختيار الفئات وأنت ما زلت داخل الروم.
 async function exitToHomeConfirm() {
   const online = isOnlineGame();
+  // المحلي يُحفظ ويُكمَل من «واصل المباراة» في الرئيسية — فلا ضياع ولا تهويل
   const warning = online
     ? 'الرجوع للقائمة الرئيسية؟ بتخرج من الروم وبيروح كل التقدم الحالي'
-    : 'الرجوع للقائمة الرئيسية؟ بيروح كل التقدم الحالي';
+    : 'الرجوع للقائمة الرئيسية؟ المباراة محفوظة وتكملها من «واصل المباراة»';
 
-  if (!await uiConfirm(warning)) return;
+  if (!await uiConfirm(warning, online ? 'نعم، اخرج' : 'نعم، للرئيسية', 'أكمل اللعب')) return;
+  if (!online) saveLocalMatch();
 
   // نغلق نافذة السؤال أولاً وإلا بقيت معلّقة فوق الشاشة الرئيسية
   const overlay = document.getElementById('overlay');
@@ -1238,12 +1433,19 @@ function renderBoard() {
       const used = stateUsed[activeRound]?.[ci]?.[slot];
       // انتهى وقتها ولم تُحسم: تبقى مفتوحة، وتُعلَّم كي يُعرف أنها ستعيد نفس السؤال
       const expired = !used && stateExpired[activeRound]?.[ci]?.[slot];
-      const cell = createElement('div', {
+      const pts = POINTS[levelOfSlot(slot)];
+      // زرّ حقيقي يعلن الفئة والقيمة وحالتها — لا يعتمد على اللون وحده
+      const cell = createElement('button', {
+        type: 'button',
         class: `cell${used ? ' used' : ''}${expired ? ' expired' : ''}`,
-        title: expired ? 'انتهى وقتها — تفتح بنفس السؤال' : ''
-      }, used ? '·' : POINTS[levelOfSlot(slot)]);
+        title: expired ? 'انتهى وقتها — تفتح بنفس السؤال' : '',
+        'aria-label': `${c.name}، ${pts} نقطة${used ? '، لُعبت' : expired ? '، انتهى وقتها وتفتح بنفس السؤال' : ''}`,
+        'data-cell': `${ci}-${slot}`
+      }, used ? '·' : pts);
 
-      if (!used) {
+      if (used) {
+        cell.disabled = true;
+      } else {
         cell.onclick = () => openQuestion(ci, slot);
       }
 
@@ -2012,6 +2214,7 @@ function openQuestion(ci, slot) {
   }
 
   Sound.open();
+  lastCellFocus = `${ci}-${slot}`;
   const cat = rounds[activeRound][ci];
   // `row` يبقى المستوى (0–2) فتظل كل حسابات النقاط والصعوبة كما هي،
   // و`slot` هو الخلية (0–5) وبها وحدها تُعلَّم اللوحة ويُفهرَس المخزون.
@@ -2025,7 +2228,7 @@ function openQuestion(ci, slot) {
 
   document.getElementById('cornersBar').style.display = 'none';
   document.getElementById('qbody').innerHTML = '<div class="loadbox">⏳ جاري إحضار السؤال...</div>';
-  document.getElementById('overlay').classList.add('show');
+  showQuestionOverlay();
 
   const cacheKey = `${activeRound}-${ci}-${slot}`;
   let item = questionCache[cacheKey];
@@ -2404,7 +2607,10 @@ function renderQuestionBody(item) {
   restoreQuestionMedia(media);
   wireWatchGate(item);
 
-  document.getElementById('toggleAnswerBtn').textContent = 'عرض الإجابة';
+  const toggleBtn = document.getElementById('toggleAnswerBtn');
+  toggleBtn.textContent = 'عرض الإجابة';
+  toggleBtn.setAttribute('aria-expanded', 'false');
+  document.getElementById('cornersBar').classList.remove('revealed');
   document.getElementById('answerCorner').style.visibility = 'visible';
   // مقفول: لا «عرض الإجابة» ولا إعطاء نقاط قبل أن يُطرح السؤال أصلاً
   document.getElementById('cornersBar').style.display = gated ? 'none' : 'flex';
@@ -2427,9 +2633,13 @@ function renderAwardButtons() {
   ['A', 'B'].forEach(team => {
     const isBlocked = blocked === team;
     const btn = createElement('button', {
+      type: 'button',
       class: `btn btn-award ${team}${isBlocked ? ' blocked' : ''}`,
-      title: isBlocked ? 'محجوب بـ «الحفرة»' : ''
-    }, `${isBlocked ? '🕳️ ' : ''}للـ ${getTeamName(team)}`);
+      title: isBlocked ? 'محجوب بـ «الحفرة»' : '',
+      'aria-label': isBlocked
+        ? `${getTeamName(team)} — محجوب بالحفرة`
+        : `أعطِ ${POINTS[current?.row] || ''} نقطة لـ ${getTeamName(team)}`
+    }, `${isBlocked ? '🕳️ ' : (team === 'A' ? '🟢 ' : '🟡 ')}${escapeHtml(getTeamName(team))}`);
 
     if (isBlocked) {
       btn.disabled = true;
@@ -2458,13 +2668,52 @@ function toggleAnswer() {
     a.classList.add('show');
     q.classList.add('hide');
     btn.textContent = 'رجوع للسؤال';
+    // الخطوة الثانية صارت هي التالية: نُبرزها
+    document.getElementById('cornersBar')?.classList.add('revealed');
   }
+  btn.setAttribute('aria-expanded', String(!showing));
+}
+
+/*
+  تراجع عن آخر حسم (المحلي وحده): ضغطة خاطئة على فريق خطأ أو «بدون نقاط»
+  كانت تُصلَح بتعديل النقاط يدوياً — وتبقى الخلية مستهلكة والدور منتقلاً.
+  نأخذ لقطة قبل الحسم ونعرض «تراجع» لثوانٍ؛ التراجع يعيد كل شيء كما كان،
+  والخلية تُفتح بنفس السؤال (`questionCache` لا يُمسّ).
+  ⚠️ لا تراجع في الأونلاين: الحسم بُثّ لكل الأجهزة.
+*/
+let undoSnapshot = null;
+
+function takeUndoSnapshot() {
+  return JSON.parse(JSON.stringify({
+    scores, stateUsed, stateExpired, activeTeam, lifelineUsed, roundLog,
+    catStats: loadJSON(CAT_STATS_KEY, {})
+  }));
+}
+
+function undoLastAward() {
+  const snap = undoSnapshot;
+  undoSnapshot = null;
+  if (!snap || isOnlineGame() || !document.querySelector('#screen-game.active')) return;
+  scores = snap.scores;
+  stateUsed = snap.stateUsed;
+  stateExpired = snap.stateExpired;
+  activeTeam = snap.activeTeam;
+  lifelineUsed = snap.lifelineUsed;
+  roundLog = snap.roundLog;
+  saveJSON(CAT_STATS_KEY, snap.catStats);
+  updateGameUI();
+  renderBoard();
+  saveLocalMatch();
+  Sound.click();
+  uiAlert('↩ رجعنا خطوة — النقاط والدور والخلية كما كانت');
 }
 
 function award(team, opts = {}) {
   if (!current) return;
 
   const pts = POINTS[current.row];
+  const snap = !isOnlineGame() ? takeUndoSnapshot() : null;
+  const awardedTo = team;
 
   // «الفخ»: إذا أجاب الفريق الآخر صحيحاً، تذهب النقاط لصاحب الفخ
   if (team && activeLifeline?.key === 'fakh' && team !== activeLifeline.team) {
@@ -2520,6 +2769,16 @@ function award(team, opts = {}) {
     }
 
     if (hadControl) publishGameState();
+    saveLocalMatch();
+
+    // إشعار الأثر مع زرّ تراجع (المحلي) — يقول ماذا حدث بالضبط
+    if (snap) {
+      undoSnapshot = snap;
+      const what = opts.timedOut ? '⏰ انتهى الوقت — السؤال يرجع للوحة'
+        : team ? `✅ +${pts} لـ ${getTeamName(team)}${awardedTo !== team ? ' (بالفخ)' : ''}`
+        : opts.keepTurn ? '✋ استراحة — الدور باقٍ' : '➖ بدون نقاط';
+      uiToastAction(`${what} · الدور الآن: ${getTeamName(activeTeam)}`, '↩ تراجع', undoLastAward);
+    }
   } finally {
     answerPublishGrace = false;
   }
@@ -2534,8 +2793,38 @@ function markSlotExpired() {
   round[current.ci][current.slot] = true;
 }
 
+/*
+  نافذة السؤال حوار حقيقي: التركيز يدخلها ويدور داخلها، وEsc يغلقها، ويرجع
+  التركيز عند الإغلاق إلى خلية السؤال على اللوحة (أو أول خلية متاحة).
+*/
+let lastCellFocus = null;
+
+function showQuestionOverlay() {
+  const overlay = document.getElementById('overlay');
+  if (!overlay) return;
+  const wasOpen = overlay.classList.contains('show');
+  overlay.classList.add('show');
+  overlay.setAttribute('aria-hidden', 'false');
+  if (!wasOpen) {
+    setTimeout(() => {
+      const card = overlay.querySelector('.qcard');
+      try { (card?.querySelector('#qcat') || card)?.focus(); } catch (e) { /* تجاهل */ }
+    }, 60);
+  }
+}
+
+function focusBoardAfterQuestion() {
+  const board = document.getElementById('board');
+  if (!board || !document.querySelector('#screen-game.active')) return;
+  const target = (lastCellFocus && board.querySelector(`[data-cell="${lastCellFocus}"]:not([disabled])`))
+    || board.querySelector('.cell:not([disabled])');
+  try { target?.focus({ preventScroll: true }); } catch (e) { /* تجاهل */ }
+}
+
 function closeQuestion() {
   document.getElementById('overlay').classList.remove('show');
+  document.getElementById('overlay').setAttribute('aria-hidden', 'true');
+  setTimeout(focusBoardAfterQuestion, 30);
   document.getElementById('cornersBar').style.display = '';
   current = null;
   lastAnswer = null;
@@ -2702,7 +2991,7 @@ function applyRemoteGameState(state) {
       document.getElementById('qcat').innerHTML = `${escapeHtml(cat.ic)} ${escapeHtml(cat.name)}`;
       document.getElementById('qpoints').textContent = `${POINTS[q.row]} نقطة`;
       renderQuestionBody(q.item);
-      overlay.classList.add('show');
+      showQuestionOverlay();
       // نأخذ المهلة كما بُثّت فيعدّ الجميع إلى نفس اللحظة
       questionDeadline = Number(state.questionDeadline) || 0;
       startQuestionTimer();
@@ -2737,9 +3026,21 @@ function applyViewerRestrictions() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('overlay')?.addEventListener('click', (e) => {
-    if (e.target.id === 'overlay') closeQuestion();
+  /*
+    ⚠️ النقر خارج بطاقة السؤال **لا** يغلقها بعد الآن: لمسة طائشة على الجوال
+    كانت تُغلق السؤال وسط التفكير ويضيع مؤقّته. الإغلاق صريح بزرّ ✕ أو Esc.
+  */
+  const qOverlay = document.getElementById('overlay');
+  qOverlay?.addEventListener('keydown', (e) => {
+    const card = qOverlay.querySelector('.qcard');
+    if (card) trapFocus(card, e);
+    if (e.key === 'Escape' && qOverlay.classList.contains('show')) {
+      e.preventDefault();
+      closeQuestion();
+    }
   });
+  renderSoundToggle();
+  initInstallInvite();
 
   updateTotalStats();
   renderLastGame();
@@ -3215,7 +3516,9 @@ async function syncBundledQuestionBank() {
     // فمحاولة كل لاعب تفشل بخطأ RLS وتملأ السجل بلا فائدة. لا حاجة إليها
     // أصلاً — كل جهاز يصحّح نفسه من ملفات المشروع عند كل تحميل.
 
+    bankLoaded = true;
     updateTotalStats();
+    renderResumeCard?.();
 
     if (document.querySelector('#screen-categories.active')) {
       renderCatGrid();
@@ -3239,28 +3542,41 @@ async function syncBundledQuestionBank() {
   }
 }
 
+/*
+  مصدر واحد لأرقام البنك — تقرؤه الرئيسية والتذييل و«عن اللعبة» معاً.
+
+  ⚠️ كانت الرئيسية تعدّ «فئات البنك التي فيها أسئلة» و«عن اللعبة» تعدّ «كل
+  مفاتيح البنك» (ومنها الفارغة)، فيختلف الرقمان على الشاشتين. المعتمد الآن:
+  **الفئات الجاهزة للّعب** = الفئات المعروضة في شاشة الاختيار وفيها سؤال
+  واحد على الأقل، والأسئلة = مجموع أسئلتها. الفئة الفارغة («قريباً») لا تُعدّ.
+*/
+function bankStats() {
+  const levels = ['easy', 'medium', 'hard'];
+  const countOf = name => {
+    const c = QBANK[name];
+    return c ? levels.reduce((n, k) => n + (Array.isArray(c[k]) ? c[k].length : 0), 0) : 0;
+  };
+  const ready = CATEGORIES.filter(c => c && countOf(c.name) > 0);
+  const soon = CATEGORIES.filter(c => c && countOf(c.name) === 0);
+  const questions = ready.reduce((n, c) => n + countOf(c.name), 0);
+  return { ready, soon, readyCount: ready.length, soonCount: soon.length, questions, countOf };
+}
+
+// هل اكتمل أول تحميل للبنك؟ قبله لا نعرض رقماً قد يكون جزئياً أو قديماً
+let bankLoaded = false;
+
 function updateTotalStats() {
-  let total = 0;
-  Object.values(QBANK).forEach(c => {
-    ['easy', 'medium', 'hard'].forEach(k => {
-      total += (c[k] || []).length;
-    });
-  });
+  const s = bankStats();
+  const fmt = n => Number(n || 0).toLocaleString('en-US');
 
   const totalQEl = document.getElementById('totalQuestions');
-  if (totalQEl) totalQEl.textContent = total;
+  if (totalQEl) totalQEl.textContent = bankLoaded || s.questions ? fmt(s.questions) : '…';
 
   const footerEl = document.getElementById('footerStats');
-  if (footerEl) footerEl.textContent = total;
+  if (footerEl) footerEl.textContent = bankLoaded || s.questions ? fmt(s.questions) : '…';
 
-  // عدد الفئات يُحسب من البيانات الفعلية بدل رقم مكتوب يدوياً في HTML
   const catsEl = document.getElementById('totalCategories');
-  if (catsEl) {
-    const withQuestions = Object.values(QBANK).filter(c =>
-      ['easy', 'medium', 'hard'].some(k => (c[k] || []).length > 0)
-    ).length;
-    catsEl.textContent = withQuestions || CATEGORIES.length;
-  }
+  if (catsEl) catsEl.textContent = bankLoaded || s.readyCount ? fmt(s.readyCount) : '…';
 }
 
 // ⚠️ لا تُعرِّف `pushToCloud` هنا. كان هنا جذمور فارغ يقول «سيتم تنفيذها في
@@ -3293,10 +3609,27 @@ function startLocalMode() {
 
 function goToRooms() {
   // الأونلاين يحتاج هويّة: روم ودعوة وأصدقاء وإحصاءات. المحلي لا يمرّ من هنا
-  if (!requireAccount('الأونلاين يحتاج حساب — أو العب «محلي» على هذا الجهاز بلا تسجيل')) return;
+  if (!requireAccount('الأونلاين يحتاج حساب — أو العب «محلي» على هذا الجهاز بلا تسجيل', goToRooms)) return;
   Sound.click();
   showScreen('screen-rooms');
   loadAvailableRooms();
+}
+
+/* ---- مداخل الرئيسية ---- */
+// «أنشئ روم» و«ادخل برمز» مدخلان صريحان بدل زرّ «الرومات» العامّ،
+// وكلاهما يمرّ ببوابة الحساب ثم يكمل إلى غايته بعد الدخول
+function homeCreateRoom() {
+  if (!requireAccount('إنشاء روم أونلاين يحتاج حساب — أصحابك يدخلونها بكود من أجهزتهم', homeCreateRoom)) return;
+  Sound.click();
+  showScreen('screen-rooms');
+  loadAvailableRooms();
+  showCreateRoomDialog();
+}
+
+function homeJoinRoom() {
+  if (!requireAccount('الدخول لروم أونلاين يحتاج حساب — اطلب الكود من صاحب الروم', homeJoinRoom)) return;
+  goToRooms();
+  setTimeout(() => document.getElementById('roomCodeInput')?.focus(), 80);
 }
 
 async function loadAvailableRooms() {
@@ -3607,11 +3940,13 @@ function renderBetToggle() {
   if (!btn) return;
   btn.classList.toggle('on', betEnabled);
   btn.textContent = betEnabled ? 'مفعّل ✓' : 'مطفأ';
-  btn.onclick = () => setBetEnabled(!betEnabled);
+  btn.setAttribute('aria-pressed', String(betEnabled));
+  btn.onclick = () => { setBetEnabled(!betEnabled); renderSetupSummary(); };
 }
 
 function resetBetState() {
   betState = null;
+  betOpenTeam = null;
 }
 
 // سقف مراهنة الفريق: لا يتجاوز الألف ولا رصيده
@@ -3681,6 +4016,7 @@ function startBetRound(hadControl) {
   showScreen('screen-bet');
   renderBet();
   Sound.start();
+  saveLocalMatch();
   return true;
 }
 
@@ -3750,7 +4086,7 @@ function renderBetWagers(wrap) {
   wrap.innerHTML = `
     <div class="bet-head">
       <div class="bet-title">💰 سؤال المراهنة</div>
-      <div class="bet-sub">راهن بما تشاء حتى ${BET_MAX} نقطة — صح تكسبها، غلط تخسرها</div>
+      <div class="bet-sub">راهن بما تشاء حتى ${BET_MAX} نقطة ولا أكثر من رصيدك — صح تُضاف لك، غلط تُخصم منك (لا ينزل الرصيد تحت الصفر). الرهانان سرّيان حتى يقفل الفريقان.</div>
     </div>
     <div class="bet-cards">${['A', 'B'].map(t => betCardHtml(t, mine.includes(t))).join('')}</div>
     ${isOnlineHost() ? '<button class="btn-main btn-ghost bet-skip" id="betSkipBtn">⏭️ تخطّي المراهنة</button>' : ''}
@@ -3762,33 +4098,51 @@ function renderBetWagers(wrap) {
   wrap.querySelectorAll('.bet-lock').forEach(b => {
     b.onclick = () => lockBet(b.dataset.lock);
   });
+  wrap.querySelectorAll('.bet-open').forEach(b => {
+    b.onclick = () => { betOpenTeam = b.dataset.open; Sound.click(); renderBet(); };
+  });
   const skip = document.getElementById('betSkipBtn');
   if (skip) skip.onclick = () => skipBet();
 }
+
+/*
+  ⚠️ **سرّية الرهان على جهاز واحد.** في المحلي كانت بطاقتا الفريقين مفتوحتين
+  معاً، فيرى كل فريق ما يختاره الآخر قبل أن يقفل. الآن البطاقة مغلقة حتى
+  يضغط فريقها «اختر مراهنتنا» (ويُدار الجهاز عن الفريق الآخر)، وبعد القفل
+  يُخفى الرقم «🔒 مقفلة» — والمبلغان يُكشفان معاً بعد قفل الفريقين.
+*/
+let betOpenTeam = null;
 
 function betCardHtml(team, editable) {
   const icon = team === 'A' ? '🟢' : '🟡';
   const name = escapeHtml(getTeamName(team));
   const score = scores[team] || 0;
   const head = `<div class="bet-team">${icon} ${name}</div>
-                <div class="bet-score">${score} نقطة</div>`;
+                <div class="bet-score">${score} نقطة · الحد ${betCeiling(team)}</div>`;
 
   if (betState.locked[team]) {
-    return `<div class="bet-card ${team} locked">${head}<div class="bet-ready">✅ جاهز</div></div>`;
+    return `<div class="bet-card ${team} locked">${head}<div class="bet-ready">🔒 مقفلة — تُكشف مع الأخرى</div></div>`;
   }
   if (!editable) {
     return `<div class="bet-card ${team} waiting">${head}<div class="bet-wait">⏳ يختار مراهنته...</div></div>`;
   }
+  if (!isOnlineGame() && betOpenTeam !== team) {
+    return `<div class="bet-card ${team} closed">${head}
+      <button class="btn-main btn-secondary bet-open" data-open="${team}">🙈 اختر مراهنتنا</button>
+      <div class="bet-note">الفريق الآخر يدير وجهه لحظة</div></div>`;
+  }
 
   const ceiling = betCeiling(team);
   const val = Number(betState.bets[team]) || 0;
+  // رصيد بين درجتين (مثل 400): يُضاف «كل الرصيد» خياراً، وإلا لا يقدر أن يراهن بكل ما عنده
   const steps = BET_STEPS.filter(s => s === 0 || s <= ceiling);
+  if (ceiling > 0 && !steps.includes(ceiling)) steps.push(ceiling);
 
   return `<div class="bet-card ${team} mine">
     ${head}
     <div class="bet-steps">
-      ${steps.map(s => `<button class="bet-step${s === val ? ' active' : ''}"
-                                data-team="${team}" data-amount="${s}">${s}</button>`).join('')}
+      ${steps.map(s => `<button class="bet-step${s === val ? ' active' : ''}" aria-pressed="${s === val}"
+                                data-team="${team}" data-amount="${s}">${s === ceiling && !BET_STEPS.includes(s) ? `الكل ${s}` : s}</button>`).join('')}
     </div>
     ${ceiling < BET_MAX ? `<div class="bet-note">سقفك ${ceiling} — ما تقدر تراهن بأكثر من رصيدك</div>` : ''}
     <button class="btn-main btn-primary bet-lock" data-lock="${team}">تأكيد المراهنة</button>
@@ -3806,9 +4160,11 @@ function lockBet(team) {
   if (!betState || betState.locked[team]) return;
   betState.bets[team] = Math.min(Number(betState.bets[team]) || 0, betCeiling(team));
   betState.locked[team] = true;
+  if (betOpenTeam === team) betOpenTeam = null;
   Sound.click();
   publishBet();
   renderBet();
+  saveLocalMatch();
 }
 
 async function skipBet() {
@@ -3823,6 +4179,9 @@ function renderBetQuestion(wrap) {
   const online = isOnlineGame() && Array.isArray(item.choices);
   const letters = ['أ', 'ب', 'ج', 'د'];
 
+  const wagers = `<div class="bet-wagers" aria-live="polite">${['A', 'B'].map(t =>
+    `<span class="bet-wager ${t}">${t === 'A' ? '🟢' : '🟡'} ${escapeHtml(getTeamName(t))} راهن بـ <b>${Number(betState.bets[t]) || 0}</b></span>`).join('')}</div>`;
+
   const chips = ['A', 'B'].map(t => {
     const done = !!betState.answers[t];
     return `<div class="bet-chip${done ? ' done' : ''}">${t === 'A' ? '🟢' : '🟡'} ${escapeHtml(getTeamName(t))} — ${done ? '✅ أجاب' : '⏳ ينتظر'}</div>`;
@@ -3832,6 +4191,7 @@ function renderBetQuestion(wrap) {
     const pending = mine.filter(t => !betState.answers[t]);
     wrap.innerHTML = `
       <div class="bet-qhead">💰 سؤال المراهنة — ${escapeHtml(betState.cat || '')}</div>
+      ${wagers}
       ${questionVisual(item)}
       <div class="qtext">${escapeHtml(item.question || '')}</div>
       <div class="bet-chips">${chips}</div>
@@ -3856,6 +4216,7 @@ function renderBetQuestion(wrap) {
   const judgedBoth = betState.judged.A !== null && betState.judged.B !== null;
   wrap.innerHTML = `
     <div class="bet-qhead">💰 سؤال المراهنة — ${escapeHtml(betState.cat || '')}</div>
+    ${wagers}
     ${questionVisual(item)}
     <div class="qtext">${escapeHtml(item.question || '')}</div>
     ${betState.revealed ? `<div class="bet-answer">${escapeHtml(item.answer || '')}</div>` : ''}
@@ -3921,6 +4282,7 @@ function resolveBet() {
 
   betState.outcome = outcome;
   betState.resolved = true;
+  saveLocalMatch();
 
   if (outcome.A.correct || outcome.B.correct) Sound.award(); else Sound.skip();
   publishBet();
@@ -4161,6 +4523,13 @@ function renderEndSummary() {
     </div>`;
   }
 
+  // الوسائل المستعملة لكل فريق — جزء من قصة الجولة لا يظهر في النقاط
+  const llUsedRow = ['A', 'B'].map(t => {
+    const used = (lifelineUsed[t] || []).map(k => LIFELINES.find(l => l.key === k)).filter(Boolean);
+    return `<span class="sum-ll-one">${icon(t)} ${escapeHtml(getTeamName(t))}: ${used.length ? used.map(l => `${l.ic} ${l.name}`).join('، ') : 'لا شيء'}</span>`;
+  }).join('');
+  const anyLl = (teamSetup.A.lifelines.length + teamSetup.B.lifelines.length) > 0;
+
   box.innerHTML = `
     <div class="sum-title">📋 ملخّص الجولة</div>
     <div class="sum-cards">${cards.join('')}</div>
@@ -4178,6 +4547,289 @@ function renderEndSummary() {
       </div>`).join('')}
     </div>
     ${betRow}
+    ${anyLl ? `<div class="sum-ll">🧰 الوسائل المستعملة: ${llUsedRow}</div>` : ''}
     ${s.online ? '' : '<div class="sum-foot">الوضع المحلي يعرف الفرق ولا يعرف الأفراد — الجهاز واحد</div>'}
   `;
+}
+
+/* ============================= حفظ المباراة المحلية ومواصلتها ============================= */
+/*
+  المباراة المحلية تُحفظ على الجهاز بعد كل حسم، فإغلاق التبويب أو الرجوع
+  للرئيسية لا يضيّعها — تظهر في الرئيسية «واصل المباراة».
+
+  ⚠️ **المحلي وحده.** حالة الأونلاين مصدرها السحابة (`room_game_state`)
+  واستعادتها شأن `rooms.js`؛ حفظها هنا يصنع مصدرَي حقيقة.
+  ⚠️ **الأسئلة تُحفظ بمرجعها لا بجسمها**: بعض الأسئلة تحمل صورة data URL
+  بمئات الكيلوبايتات، ونسخها في مفتاح ثانٍ يقرّب localStorage من سقفه.
+  نحفظ (الفئة، المستوى، النص) ونعيد إيجاد السؤال في البنك عند المواصلة؛
+  وإن سُحب السؤال في الأثناء تسحب الخلية سؤالاً جديداً.
+*/
+const LOCAL_MATCH_KEY = 'mr_local_match';
+
+function questionRef(item, catName, row) {
+  return item ? { q: item.question, cat: catName, d: DIFFKEY[row] } : null;
+}
+
+function resolveQuestionRef(ref) {
+  if (!ref) return null;
+  const list = QBANK[ref.cat]?.[ref.d];
+  return Array.isArray(list) ? (list.find(x => x && x.question === ref.q) || null) : null;
+}
+
+function saveLocalMatch() {
+  if (isOnlineGame() || !rounds.length) return;
+  const onGame = document.querySelector('#screen-game.active, #screen-bet.active');
+  if (!onGame) return;
+
+  const cache = {};
+  Object.keys(questionCache).forEach(key => {
+    const [ri, ci, slot] = key.split('-').map(Number);
+    const cat = rounds[ri]?.[ci];
+    if (cat && questionCache[key]) cache[key] = questionRef(questionCache[key], cat.name, levelOfSlot(slot));
+  });
+
+  let bet = null;
+  if (betState) {
+    const { item, ...rest } = betState;
+    const betCat = CATEGORIES.find(c => `${c.ic || ''} ${c.name}`.trim() === betState.cat);
+    bet = { ...rest, itemRef: item && betCat ? { q: item.question, cat: betCat.name, d: 'hard' } : null };
+  }
+
+  saveJSON(LOCAL_MATCH_KEY, {
+    v: 1, at: Date.now(),
+    teamSetup, lifelineCount,
+    rounds: rounds.map(r => r.map(c => ({ name: c.name, ic: c.ic }))),
+    stateUsed, stateExpired, cache, scores, lifelineUsed,
+    activeRound, activeTeam, roundLog, questionSeconds, betEnabled, bet
+  });
+}
+
+function clearLocalMatch() {
+  try { localStorage.removeItem(LOCAL_MATCH_KEY); } catch (e) { /* تجاهل */ }
+  renderResumeCard();
+}
+
+function loadLocalMatch() {
+  const m = loadJSON(LOCAL_MATCH_KEY, null);
+  if (!m || m.v !== 1 || !Array.isArray(m.rounds) || !m.rounds.length) return null;
+  return m;
+}
+
+function remainingCells(m) {
+  let left = 0;
+  (m.rounds || []).forEach((r, ri) => r.forEach((_, ci) => {
+    for (let i = 0; i < CELLS_PER_CAT; i++) if (!m.stateUsed?.[ri]?.[ci]?.[i]) left++;
+  }));
+  return left;
+}
+
+function timeAgo(ts) {
+  const min = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (min < 1) return 'الآن';
+  if (min < 60) return `قبل ${min} د`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `قبل ${h} س`;
+  return `قبل ${Math.round(h / 24)} يوم`;
+}
+
+function renderResumeCard() {
+  const btn = document.getElementById('homeResumeBtn');
+  if (!btn) return;
+  const m = isOnlineGame() ? null : loadLocalMatch();
+  if (!m) { btn.style.display = 'none'; setHomeLocalPrimary(true); return; }
+
+  const left = remainingCells(m);
+  const info = document.getElementById('homeResumeInfo');
+  if (info) {
+    info.textContent = `${m.teamSetup?.A?.name || 'أ'} ${m.scores?.A || 0} – ${m.scores?.B || 0} ${m.teamSetup?.B?.name || 'ب'} · `
+      + (left ? `باقي ${left === 1 ? 'سؤال واحد' : left === 2 ? 'سؤالان' : left <= 10 ? left + ' أسئلة' : left + ' سؤالاً'}` : 'سؤال المراهنة')
+      + ` · ${timeAgo(m.at)}`;
+  }
+  btn.style.display = '';
+  // وجود مباراة محفوظة يجعل «واصل» هو الزرّ الأساسي، و«لعبة جديدة» ثانوياً
+  setHomeLocalPrimary(false);
+}
+
+function setHomeLocalPrimary(primary) {
+  const b = document.getElementById('homeLocalBtn');
+  if (!b) return;
+  b.classList.toggle('btn-primary', primary);
+  b.classList.toggle('btn-secondary', !primary);
+}
+
+function resumeLocalMatch() {
+  const m = loadLocalMatch();
+  if (!m || isOnlineGame()) { clearLocalMatch(); return; }
+
+  teamSetup = m.teamSetup || teamSetup;
+  if (LIFELINE_COUNT_CHOICES.includes(m.lifelineCount)) lifelineCount = m.lifelineCount;
+  rounds = m.rounds.map(r => r.map(c => CATEGORIES.find(x => x.name === c.name) || c));
+  selectedCats = rounds.flat();
+  stateUsed = normalizeUsedState(m.stateUsed);
+  stateExpired = normalizeUsedState(m.stateExpired);
+  scores = { A: Number(m.scores?.A) || 0, B: Number(m.scores?.B) || 0 };
+  lifelineUsed = { A: m.lifelineUsed?.A || [], B: m.lifelineUsed?.B || [] };
+  activeRound = m.activeRound || 0;
+  activeTeam = m.activeTeam || 'A';
+  roundLog = Array.isArray(m.roundLog) ? m.roundLog : [];
+  questionSeconds = Number(m.questionSeconds) || 0;
+  betEnabled = m.betEnabled !== false;
+  turnOrder = []; turnIndex = 0;
+  current = null; lastAnswer = null;
+  undoSnapshot = null;
+  clearActiveLifeline();
+
+  questionCache = {};
+  Object.keys(m.cache || {}).forEach(k => {
+    const item = resolveQuestionRef(m.cache[k]);
+    if (item) questionCache[k] = item;
+  });
+
+  betState = null;
+  if (m.bet) {
+    const item = resolveQuestionRef(m.bet.itemRef);
+    const { itemRef, ...rest } = m.bet;
+    if (item) betState = { ...rest, item };
+  }
+
+  Sound.start?.();
+  updateGameUI();
+
+  if (betState && !betState.resolved) {
+    showScreen('screen-bet');
+    renderBet();
+  } else if (isGameFinished()) {
+    // حُفظت عند آخر خلية ولم تُعرض النهاية (أُغلق التبويب): نكمل لما بعدها
+    if (!startBetRound(true)) showEndScreen();
+  } else {
+    showScreen('screen-game');
+    renderTabs();
+    renderBoard();
+  }
+  uiAlert('▶ كمّلنا من حيث وقفتوا');
+}
+
+/* ============================= سجل المباريات (محلي) ============================= */
+/*
+  سجلّ على هذا الجهاز وحده: آخر 20 نتيجة. لا يُرفع لأي مكان ولا يخصّ
+  حساباً — فهو متاح للضيف كذلك. وهو **اختياري**: يُطفأ من نافذته، ويُمسح
+  كله بزرّ واحد (ومعه بطاقة «آخر لعبة»).
+*/
+const HISTORY_KEY = 'mr_match_history';
+const HISTORY_OFF_KEY = 'mr_history_off';
+const HISTORY_MAX = 20;
+
+function historyEnabled() {
+  return loadJSON(HISTORY_OFF_KEY, false) !== true;
+}
+
+// حارس ضدّ التسجيل المزدوج: `showEndScreen` قد تُنادى أكثر من مرة لنفس الجولة
+let historyStamp = '';
+
+function recordMatchHistory(a, b, nameA, nameB) {
+  if (!historyEnabled()) return;
+  const cats = (rounds || []).flat().filter(Boolean).map(c => c.name);
+  const stamp = `${nameA}|${nameB}|${a}|${b}|${cats.join(',')}|${roundLog.length}`;
+  if (stamp === historyStamp) return;
+  historyStamp = stamp;
+
+  const list = loadJSON(HISTORY_KEY, []);
+  list.unshift({ at: Date.now(), a, b, nameA, nameB, online: isOnlineGame(), cats });
+  saveJSON(HISTORY_KEY, (Array.isArray(list) ? list : []).slice(0, HISTORY_MAX));
+}
+
+async function showMatchHistory() {
+  Sound.click();
+  const list = loadJSON(HISTORY_KEY, []);
+  const on = historyEnabled();
+  const fmtDate = ts => new Date(ts).toLocaleDateString('ar-SA-u-nu-latn', { day: 'numeric', month: 'short' });
+
+  const rows = (Array.isArray(list) ? list : []).map(m => {
+    const tie = m.a === m.b;
+    const res = tie ? '🤝 تعادل' : `🏆 ${escapeHtml(m.a > m.b ? m.nameA : m.nameB)}`;
+    return `<li class="mh-row">
+      <div class="mh-top"><span class="mh-res">${res}</span><span class="mh-date">${fmtDate(m.at)} · ${m.online ? '🌐' : '💻'}</span></div>
+      <div class="mh-score">🟢 ${escapeHtml(m.nameA)} <b>${m.a}</b> – <b>${m.b}</b> ${escapeHtml(m.nameB)} 🟡</div>
+      ${m.cats?.length ? `<div class="mh-cats">${m.cats.map(c => escapeHtml(c)).join(' · ')}</div>` : ''}
+    </li>`;
+  }).join('');
+
+  const choice = await uiChoice({
+    title: '🗂️ سجل المباريات',
+    html: `
+      <p class="mh-note">محفوظ على <b>هذا الجهاز فقط</b> — لا يُرفع لأي مكان ولا يحتاج حساباً.
+        ${on ? '' : '<br><b>الحفظ متوقّف الآن.</b>'}</p>
+      ${rows ? `<ul class="mh-list">${rows}</ul>` : '<p class="mh-empty">لا مباريات محفوظة بعد.</p>'}`,
+    actions: [
+      { label: 'إغلاق', value: null, kind: 'btn-primary', autofocus: true },
+      { label: on ? '⏸ أوقف الحفظ' : '▶ فعّل الحفظ', value: 'toggle', kind: 'btn-ghost' },
+      ...(rows ? [{ label: '🗑️ امسح السجل', value: 'clear', kind: 'btn-ghost' }] : [])
+    ]
+  });
+
+  if (choice === 'toggle') {
+    saveJSON(HISTORY_OFF_KEY, on);
+    uiAlert(on ? '⏸ لن تُحفظ المباريات القادمة على هذا الجهاز' : '▶ رجع حفظ المباريات على هذا الجهاز');
+    showMatchHistory();
+  } else if (choice === 'clear') {
+    if (await uiConfirm('مسح سجل المباريات وبطاقة «آخر لعبة» من هذا الجهاز؟', 'امسح', 'إلغاء')) {
+      try { localStorage.removeItem(HISTORY_KEY); localStorage.removeItem('mr_last_game'); } catch (e) { /* تجاهل */ }
+      renderLastGame();
+      uiAlert('🗑️ مُسح السجل');
+    }
+  }
+}
+
+/* ============================= الأصوات ============================= */
+
+function renderSoundToggle() {
+  const btn = document.getElementById('soundToggle');
+  if (!btn) return;
+  const muted = Sound.isMuted();
+  btn.textContent = muted ? '🔇' : '🔊';
+  btn.setAttribute('aria-pressed', String(!muted));
+  btn.setAttribute('aria-label', muted ? 'الأصوات مطفأة — اضغط للتشغيل' : 'الأصوات شغّالة — اضغط للكتم');
+  btn.title = muted ? 'الأصوات مطفأة' : 'الأصوات شغّالة';
+}
+
+function toggleSound() {
+  Sound.setMuted(!Sound.isMuted());
+  renderSoundToggle();
+  Sound.click();
+}
+
+/* ============================= دعوة التثبيت ============================= */
+/*
+  اختيارية وبلا إلحاح: لا تظهر في أول زيارة، ولا داخل تطبيق مثبَّت أو
+  Capacitor، وزرّ «لا، شكراً» يُخفيها نهائياً. تعتمد على `beforeinstallprompt`
+  (كروم/أندرويد)؛ سفاري iOS لا يطلقه فلا تظهر فيه دعوة أصلاً.
+*/
+let installPromptEvent = null;
+
+function initInstallInvite() {
+  let visits = 0;
+  try {
+    visits = (Number(localStorage.getItem('mr_visits')) || 0) + 1;
+    localStorage.setItem('mr_visits', String(visits));
+  } catch (e) { /* تجاهل */ }
+
+  const standalone = window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone;
+  if (standalone || window.Capacitor) return;
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPromptEvent = e;
+    if (visits < 2 || loadJSON('mr_install_no', false)) return;
+    const box = document.getElementById('homeInstall');
+    if (box) box.style.display = '';
+  });
+
+  const hide = () => { const b = document.getElementById('homeInstall'); if (b) b.style.display = 'none'; };
+  document.getElementById('homeInstallNo')?.addEventListener('click', () => { saveJSON('mr_install_no', true); hide(); });
+  document.getElementById('homeInstallBtn')?.addEventListener('click', async () => {
+    hide();
+    try { await installPromptEvent?.prompt(); } catch (e) { /* تجاهل */ }
+    installPromptEvent = null;
+  });
+  window.addEventListener('appinstalled', hide);
 }

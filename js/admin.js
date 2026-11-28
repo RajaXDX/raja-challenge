@@ -189,7 +189,7 @@ function updateSyncInfo() {
       </div>
       <div style="padding: 12px; background: rgba(212, 175, 55, 0.1); border-radius: 8px;">
         <strong>☁️ حالة المزامنة:</strong>
-        <p id="syncStatus">جاري الفحص...</p>
+        <p id="adminSyncStatus">جاري الفحص...</p>
       </div>
       <div style="display: flex; gap: 8px;">
         <button class="btn btn-answer" onclick="syncNow()">🔄 مزامنة الآن</button>
@@ -198,6 +198,7 @@ function updateSyncInfo() {
       </div>
     </div>
   `;
+  if (typeof setSyncStatus === 'function') setSyncStatus(lastSyncStatus);
 }
 
 /* ============================= POINTS MANAGEMENT ============================= */

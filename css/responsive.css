@@ -765,3 +765,212 @@
   .fb-actions { flex-direction: column; }
   .fb-avg-num { font-size: 32px; }
 }
+
+
+/* =====================================================================
+   مراجعة 2026-11 — الرئيسية، الإعداد، الوصول، نافذة السؤال، الملخّص
+   (هنا لا في style.css: هذا الملف يُحمَّل أخيراً فيتغلّب عند نفس الأولوية)
+   ===================================================================== */
+
+/* ---- مؤشر التركيز: ظاهر دائماً للوحة المفاتيح ---- */
+:focus-visible {
+  outline: 3px solid var(--gold-soft);
+  outline-offset: 2px;
+}
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible { outline: none; }
+.ui-modal-input:focus-visible,
+.auth-form input:focus-visible,
+.friend-add input:focus-visible { outline: 3px solid var(--gold-soft); outline-offset: 1px; }
+
+/* ---- تقليل الحركة: كل الحركات والانتقالات شبه صفرية ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- الترويسة: زرّ الصوت ---- */
+.sound-toggle {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--sand);
+  font-size: 15px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 2px 8px;
+  cursor: pointer;
+  line-height: 1;
+}
+.sound-toggle:hover { border-color: var(--gold); }
+.header-corner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.auth-stale { margin-inline-start: 4px; font-size: 12px; opacity: 0.8; }
+
+/* ---- الرئيسية ---- */
+.home-cta .cta-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: right; min-width: 0; }
+.home-cta .cta-text small { font-size: 12.5px; font-weight: 600; opacity: 0.8; line-height: 1.5; }
+.home-cta.btn-secondary { padding: 16px 22px; }
+.home-resume { border: 2px solid var(--gold-soft); }
+.home-online {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+.home-online-label { color: var(--sand); font-size: 13.5px; font-weight: 700; margin-bottom: 10px; }
+.home-online-note { color: var(--muted); font-weight: 500; font-size: 12px; }
+.home-online-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.home-online-row .btn-main { justify-content: center; padding: 12px 8px; font-size: 14.5px; min-width: 0; }
+.home-grid .btn-main.btn-ghost { padding: 14px 8px; font-size: 14px; min-width: 0; }
+.home-install {
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--panel); border: 1px dashed var(--line); border-radius: 14px;
+  padding: 12px 14px; color: var(--muted); font-size: 13px; line-height: 1.7; margin-bottom: 18px;
+}
+.home-install-actions { display: flex; gap: 8px; }
+.home-install-actions .btn-main { flex: 1; justify-content: center; padding: 10px; }
+
+/* ---- نافذة الاختيار وشرح الحساب ---- */
+.ui-modal-title { color: var(--gold-soft); font-weight: 800; font-size: 17px; text-align: center; margin-bottom: 10px; }
+.ui-modal-body { color: var(--text); font-size: 14.5px; line-height: 1.8; margin-bottom: 14px; max-height: 60vh; overflow-y: auto; }
+.ui-choice-actions { flex-direction: column; }
+.ui-choice-actions .btn-main { justify-content: center; }
+.acct-reason { margin: 0 0 8px; color: var(--sand); }
+.acct-benefits { margin: 0 0 10px; padding-inline-start: 18px; }
+.acct-benefits li { margin: 2px 0; }
+.acct-local { margin: 0; color: var(--muted); font-size: 13.5px; }
+.adjust-note { color: var(--muted); font-size: 12.5px; text-align: center; margin: -6px 0 12px; line-height: 1.6; }
+
+/* ---- إشعار بزرّ تراجع ---- */
+.ui-toast.has-action { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: default; text-align: right; }
+.ui-toast-text { flex: 1; min-width: 0; }
+.ui-toast-btn {
+  flex: 0 0 auto; background: var(--gold); color: #1A1306; border: none; border-radius: 10px;
+  font-family: 'Cairo'; font-weight: 800; font-size: 14px; padding: 8px 12px; min-height: 40px; cursor: pointer;
+}
+
+/* ---- خطوات الإعداد والملخّص ---- */
+.steps-bar {
+  list-style: none; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+  margin: 0 auto 14px; padding: 0; max-width: 640px;
+}
+.steps-bar li {
+  display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 10px;
+}
+.steps-bar li b {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%; background: var(--surface); color: var(--sand); font-size: 11px;
+}
+.steps-bar li.on { color: var(--sand); border-color: var(--gold); }
+.steps-bar li.on b { background: var(--gold); color: #1A1306; }
+.steps-bar li.done b { background: var(--teamB); color: var(--night); }
+.steps-bar[hidden] { display: none; }
+
+.setup-tools {
+  display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center;
+  max-width: 900px; margin: 0 auto 10px;
+}
+.setup-tools .quick-start { padding: 10px 18px; }
+.ll-count-row { margin: 0; }
+.ll-help {
+  max-width: 900px; margin: 0 auto 14px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 14px; color: var(--muted); font-size: 13px; line-height: 1.8;
+}
+.ll-help summary { cursor: pointer; color: var(--sand); font-weight: 700; min-height: 32px; display: flex; align-items: center; }
+.ll-help p { margin: 6px 0; }
+.ll-help ul { margin: 4px 0 0; padding-inline-start: 18px; }
+.lifelines-off { color: var(--muted); font-size: 13px; text-align: center; padding: 10px 0; }
+.lifeline-chip { font-family: 'Cairo'; min-height: 56px; }
+.lifeline-chip.full { opacity: 0.5; }
+.lifeline-chip.sel { position: relative; }
+.lifeline-chip.sel::after {
+  content: '✓'; position: absolute; top: 3px; inset-inline-end: 6px; color: var(--gold-soft); font-weight: 900; font-size: 12px;
+}
+.lifeline-count.done { color: var(--gold-soft); font-weight: 700; }
+.setup-hint { text-align: center; color: var(--muted); font-size: 13px; min-height: 20px; margin-top: 6px; }
+
+.cat-pick { font-family: 'Cairo'; color: inherit; width: 100%; min-width: 0; min-height: 88px; }
+.cat-pick .ic, .cat-pick .nm, .cat-pick .soon-tag { display: block; }
+.cat-pick .nm { overflow-wrap: anywhere; }
+.cat-pick:disabled { cursor: not-allowed; }
+.cat-soon { margin: 6px 0 18px; }
+.cat-soon-title { color: var(--muted); font-size: 13px; text-align: center; margin-bottom: 10px; }
+.cat-grid-soon .cat-pick.soon { opacity: 0.55; border-style: dashed; }
+
+.setup-summary {
+  max-width: 640px; margin: 4px auto 6px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 14px; color: var(--muted); font-size: 13px; line-height: 1.8; text-align: center;
+}
+.setup-summary:empty { display: none; }
+.ss-title { color: var(--sand); font-weight: 800; font-size: 13.5px; }
+.ss-line { overflow-wrap: anywhere; }
+.ss-ll { letter-spacing: 1px; }
+.ss-warn { color: var(--gold-soft); }
+
+/* ---- لوحة اللعب: الخلايا والوسائل أزرار ---- */
+.cell { width: 100%; min-width: 0; }
+.cell:disabled { cursor: default; }
+.team-lifelines { flex-wrap: wrap; align-items: center; }
+.team-lifelines .ic { font-family: inherit; color: inherit; min-width: 36px; min-height: 36px; line-height: 1; }
+.team-lifelines .ic:disabled { cursor: default; }
+.team-lifelines .ll-left { font-size: 11px; color: var(--muted); margin-inline-start: 2px; }
+
+/* ---- نافذة السؤال: خطوتان واضحتان ---- */
+.corner-label .step-no {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+  border-radius: 50%; background: var(--gold); color: #1A1306; font-size: 11px; margin-inline-end: 4px;
+}
+.corners.revealed .corner-step1 { opacity: 0.75; }
+.corners.revealed .corner-step2 .corner-label { color: var(--sand); }
+.qcard .qtext, .qcard .atext, .qcard .choice-text { overflow-wrap: anywhere; }
+.qcard img, .qcard video { max-width: 100%; height: auto; }
+.qcard audio { max-width: 100%; }
+
+/* ---- المراهنة: البطاقة المغلقة وكشف المبلغين معاً ---- */
+.bet-card.closed .bet-open { margin: 10px auto 4px; justify-content: center; }
+.bet-wagers { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 6px 0 12px; }
+.bet-wager { background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+.bet-wager b { color: var(--gold-soft); }
+
+/* ---- الملخّص والسجل ---- */
+.sum-ll { margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.9; }
+.sum-ll-one { display: block; }
+.mh-note { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.mh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mh-row { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.mh-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.mh-res { color: var(--sand); font-weight: 700; }
+.mh-date { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mh-score { font-size: 13px; overflow-wrap: anywhere; }
+.mh-score b { color: var(--gold-soft); }
+.mh-cats { color: var(--muted-2); font-size: 11.5px; overflow-wrap: anywhere; }
+.mh-empty { color: var(--muted); text-align: center; }
+.about-soon { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+.about-soon:empty { display: none; }
+.end-wrap .nav-buttons { flex-wrap: wrap; }
+
+/* ---- العرض الضيق ---- */
+@media (max-width: 480px) {
+  .home-online-row { grid-template-columns: 1fr; }
+  .home-cta { padding: 16px 16px; }
+  .setup-tools { flex-direction: column; align-items: stretch; }
+  .setup-tools .quick-start { justify-content: center; }
+  .ll-count-row { flex-direction: column; align-items: stretch; }
+  .ll-count-row .timer-picker { justify-content: center; flex-wrap: wrap; }
+  .end-wrap .nav-buttons .btn-main { flex: 1 1 100%; justify-content: center; }
+  .ui-toast.has-action { flex-direction: column; align-items: stretch; text-align: center; }
+}
+
+/* الكونفيتي يطير خارج الحافة لحظة الفوز فيصنع تمريراً أفقياً عابراً — يُقصّ */
+#screen-end .end-wrap, .bet-wrap { overflow-x: hidden; overflow-x: clip; }
+.header-corner { min-width: 0; max-width: 100%; }
+@media (max-width: 400px) {
+  /* ثلاثة عناصر في سطر الترويسة: نصّ الحالة يتقلّص قبل أن يدفع الصفّ خارج الشاشة */
+  .sync-indicator { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; min-width: 0; }
+  .header-corner { gap: 6px; }
+}

@@ -88,7 +88,17 @@ function aboutBankSummary() {
   const rows = [];
   let total = 0;
 
-  Object.entries(bank).forEach(([name, levels]) => {
+  /*
+    ⚠️ نفس تعريف الرئيسية (`bankStats` في game.js): الفئات المعروضة للاختيار
+    وفيها أسئلة. كان الجدول يعدّ كل مفاتيح البنك — ومنها فئات مسحوبة أو فارغة
+    — فيختلف رقم «فئة» هنا عن رقم الرئيسية.
+  */
+  const stats = typeof bankStats === 'function' ? bankStats() : null;
+  const entries = stats
+    ? stats.ready.map(c => [c.name, bank[c.name]])
+    : Object.entries(bank);
+
+  entries.forEach(([name, levels]) => {
     const row = { name, ic: iconOf(name), easy: 0, medium: 0, hard: 0, total: 0 };
 
     ABOUT_DIFFS.forEach(d => {
@@ -110,7 +120,9 @@ function aboutBankSummary() {
 
   rows.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ar'));
 
-  return { rows, total, types, catCount: rows.length, fileCount: (typeof QBANK_FILES !== 'undefined' ? QBANK_FILES.length : 0) };
+  return { rows, total, types, catCount: rows.length,
+           soon: stats ? stats.soon.map(c => c.name) : [],
+           fileCount: (typeof QBANK_FILES !== 'undefined' ? QBANK_FILES.length : 0) };
 }
 
 // أرقام غربية بفاصلة الآلاف — هي ما تعرضه اللوحة والنقاط والتذييل،
@@ -123,11 +135,21 @@ function renderAboutBank() {
   const stats = document.getElementById('aboutStats');
   if (stats) {
     stats.innerHTML = `
-      ${aboutStat(s.catCount, 'فئة في البنك')}
+      ${aboutStat(s.catCount, 'فئة جاهزة للّعب')}
       ${aboutStat(s.total, 'سؤال')}
       ${aboutStat(3, 'مستويات لكل فئة')}
       ${aboutStat(18, 'سؤالاً في الجولة')}
     `;
+  }
+
+  const files = document.getElementById('aboutFileCount');
+  if (files) files.textContent = aboutNum(s.fileCount);
+
+  const soonBox = document.getElementById('aboutSoon');
+  if (soonBox) {
+    soonBox.innerHTML = s.soon.length
+      ? `قريباً (بلا أسئلة بعد، ولا تُعدّ أعلاه): ${s.soon.map(n => escapeHtml(n)).join('، ')}`
+      : '';
   }
 
   const typesBox = document.getElementById('aboutTypes');

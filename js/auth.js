@@ -320,11 +320,50 @@ function goToAuth(reason) {
   إحصاءات) فتُرجع false وتحوّل الضيف إلى شاشة الدخول برسالة تشرح السبب.
   اللوحة المحلية لا تمرّ من هنا إطلاقاً — راجع `REQUIRE_ACCOUNT_FOR_ONLINE`.
 */
-function requireAccount(reason) {
+/*
+  ⚠️ الضيف لا يُرمى في شاشة الدخول مباشرة: نشرح له أولاً **ماذا يكسب** من
+  الحساب، ونعطيه طريقاً واضحاً للّعب المحلي بلا حساب. و`then` (اختياري) هي
+  وجهته الأصلية — نكملها بعد الدخول بدل أن نتركه في الرئيسية يبحث عنها.
+*/
+let afterAuthTarget = null;
+
+function requireAccount(reason, then) {
   if (!REQUIRE_ACCOUNT_FOR_ONLINE || isSignedIn()) return true;
   Sound.click();
-  goToAuth(reason || 'هذي الشاشة تحتاج حساب — واللعب المحلي شغّال بدونه');
+  afterAuthTarget = typeof then === 'function' ? then : null;
+  showAccountExplainer(reason || 'هذي الميزة تحتاج حساب');
   return false;
+}
+
+async function showAccountExplainer(reason) {
+  const choice = await uiChoice({
+    title: '🔐 تحتاج حساباً مجانياً',
+    html: `
+      <p class="acct-reason">${escapeHtml(reason)}</p>
+      <ul class="acct-benefits">
+        <li>🌐 تلعب أونلاين مع أصحابك من أجهزتهم بكود روم</li>
+        <li>📊 تُحفظ نتائجك وإحصاءاتك في حسابك</li>
+        <li>🤝 تضيف أصدقاء وتدعوهم للروم بضغطة</li>
+      </ul>
+      <p class="acct-local">💻 اللعب على جهاز واحد يبقى متاحاً <b>بلا حساب</b> وبلا تسجيل.</p>`,
+    actions: [
+      { label: 'دخول / حساب جديد', value: 'auth', kind: 'btn-primary', autofocus: true },
+      { label: 'العب على هذا الجهاز', value: 'local', kind: 'btn-secondary' },
+      { label: 'رجوع', value: null, kind: 'btn-ghost' }
+    ]
+  });
+
+  if (choice === 'auth') goToAuth(reason);
+  else if (choice === 'local') { afterAuthTarget = null; startLocalMode?.(); }
+  else afterAuthTarget = null;
+}
+
+// بعد الدخول: إلى الوجهة التي طلبها قبل أن نسأله عن الحساب، وإلا للرئيسية
+function continueAfterAuth() {
+  const go = afterAuthTarget;
+  afterAuthTarget = null;
+  if (go) { try { go(); return; } catch (e) { console.warn('continueAfterAuth', e); } }
+  goToHome();
 }
 
 function renderAuthState() {
@@ -339,8 +378,12 @@ function renderAuthState() {
   }
 
   box.style.display = 'flex';
+  // نسخة محفوظة لم تتأكّد من السحابة: نقولها صراحة بدل أن تبدو حديثة
+  const stale = currentProfile._stale
+    ? '<span class="auth-stale" title="بيانات محفوظة على الجهاز — لم تتحدّث من السحابة بعد">⏳</span>'
+    : '';
   box.innerHTML = `
-    <span class="auth-user">👤 ${escapeHtml(currentProfile.username)}</span>
+    <span class="auth-user">👤 ${escapeHtml(currentProfile.username)}${stale}</span>
     <button class="auth-signout" onclick="signOutPlayer()">خروج</button>
   `;
 }
@@ -396,7 +439,7 @@ async function handleAuthSubmit(mode) {
 
   // أكمل إلى الروم الذي دُعي إليه إن كان جاء من رابط، وإلا للرئيسية
   const resumed = await handleRoomLinkOnLoad();
-  if (!resumed) goToModeSelect();
+  if (!resumed) continueAfterAuth();
 }
 
 // البوابة عند تحميل الصفحة

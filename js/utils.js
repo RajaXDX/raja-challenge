@@ -10,7 +10,12 @@ const Sound = (function () {
     return ctx;
   }
 
+  // الأصوات اختيارية: زرّ 🔊 في الترويسة يطفئها ويُحفظ الاختيار على الجهاز
+  let muted = false;
+  try { muted = localStorage.getItem('mr_sound_off') === '1'; } catch (e) { /* تجاهل */ }
+
   function tone(freq, start, dur, type, gainVal) {
+    if (muted) return;
     try {
       const c = getCtx();
       const osc = c.createOscillator();
@@ -30,6 +35,11 @@ const Sound = (function () {
   }
 
   return {
+    isMuted() { return muted; },
+    setMuted(v) {
+      muted = !!v;
+      try { localStorage.setItem('mr_sound_off', muted ? '1' : '0'); } catch (e) { /* تجاهل */ }
+    },
     click() { tone(520, 0, 0.08, 'triangle', 0.12); },
     open() { tone(420, 0, 0.09, 'sine', 0.1); tone(620, 0.07, 0.12, 'sine', 0.1); },
     reveal() { tone(740, 0, 0.1, 'sine', 0.12); tone(990, 0.08, 0.16, 'sine', 0.12); },
@@ -301,6 +311,16 @@ function showScreen(screenId) {
   // اسم الشاشة على <body> ليتمكّن CSS من تغيير الترويسة والتذييل حسبها.
   // البديل `body:has(#screen-home.active)` يسقط على المتصفحات الأقدم بصمت.
   document.body.dataset.screen = screenId;
+
+  // قارئ الشاشة ولوحة المفاتيح: ننقل التركيز لعنوان الشاشة الجديدة بدل أن
+  // يبقى على زرّ اختفى مع الشاشة السابقة
+  if (screen) {
+    const heading = screen.querySelector('.step-title, .hero-title, h2, h3');
+    if (heading) {
+      if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+      try { heading.focus({ preventScroll: true }); } catch (e) { /* تجاهل */ }
+    }
+  }
 }
 
 function goToHome() {
@@ -308,6 +328,8 @@ function goToHome() {
   showScreen('screen-home');
   // بطاقة «آخر لعبة» تتغيّر بعد كل جولة، فتُقرأ عند كل عودة للرئيسية
   if (typeof renderLastGame === 'function') renderLastGame();
+  // ومثلها «واصل المباراة»: تظهر وتختفي حسب ما حُفظ للتوّ
+  if (typeof renderResumeCard === 'function') renderResumeCard();
 }
 
 function goToSetup() {
@@ -588,7 +610,101 @@ function log(message, type = 'info') {
 function closeUiModal(overlay, resolve, value) {
   overlay.classList.remove('show');
   setTimeout(() => overlay.remove(), 180);
+  restoreFocus(overlay);
   resolve(value);
+}
+
+/* ---- إدارة التركيز في النوافذ ---- */
+/*
+  كل نافذة حاجبة: التركيز يدخلها عند الفتح، ويدور داخلها بـ Tab، ويرجع عند
+  الإغلاق إلى العنصر الذي فتحها. بدونه يكمل مستخدم لوحة المفاتيح خلف النافذة.
+*/
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function trapFocus(container, e) {
+  if (e.key !== 'Tab') return;
+  const items = [...container.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+
+function openModalFocus(overlay, box, initial) {
+  overlay._returnFocus = document.activeElement;
+  box.setAttribute('role', box.getAttribute('role') || 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.addEventListener('keydown', e => trapFocus(box, e));
+  setTimeout(() => {
+    const target = initial || box.querySelector('[data-autofocus]') || box.querySelector(FOCUSABLE);
+    try { target?.focus(); } catch (e) { /* تجاهل */ }
+  }, 60);
+}
+
+function restoreFocus(overlay) {
+  const el = overlay?._returnFocus;
+  if (el && document.contains(el)) { try { el.focus(); } catch (e) { /* تجاهل */ } }
+}
+
+/*
+  نافذة اختيار بعدّة أزرار — `uiConfirm` بزرّين لا تكفي لقرار فيه أكثر من
+  طريق (مثل: سجّل دخولك / العب محلياً / رجوع). ترجع قيمة الزرّ أو null.
+  `html` يُمرَّر كما هو: لا تضع فيه مدخلات مستخدم بلا `escapeHtml`.
+*/
+function uiChoice({ title = '', html = '', actions = [] }) {
+  return new Promise(resolve => {
+    const overlay = createElement('div', { class: 'ui-modal-overlay' });
+    const box = createElement('div', { class: 'ui-modal ui-choice', 'aria-labelledby': 'uiChoiceTitle' }, `
+      ${title ? `<div class="ui-modal-title" id="uiChoiceTitle">${escapeHtml(title)}</div>` : ''}
+      <div class="ui-modal-body">${html}</div>
+      <div class="ui-modal-actions ui-choice-actions">
+        ${actions.map((a, i) => `<button type="button" class="btn-main ${a.kind || 'btn-ghost'}" data-i="${i}"${a.autofocus ? ' data-autofocus' : ''}>${escapeHtml(a.label)}</button>`).join('')}
+      </div>
+    `);
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add('show'));
+    openModalFocus(overlay, box);
+
+    box.querySelectorAll('[data-i]').forEach(b => {
+      b.onclick = () => closeUiModal(overlay, resolve, actions[Number(b.dataset.i)].value);
+    });
+    overlay.onclick = e => { if (e.target === overlay) closeUiModal(overlay, resolve, null); };
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') closeUiModal(overlay, resolve, null); });
+  });
+}
+
+/*
+  إشعار بزرّ فعل (مثل «تراجع»). يبقى أطول من الإشعار العادي لأن من يحتاجه
+  يحتاج وقتاً ليقرأ ثم يقرّر. ترجع دالة تُغلقه مبكراً.
+*/
+function uiToastAction(message, actionLabel, onAction, ms = 7000) {
+  const wrap = document.getElementById('uiToasts') ||
+    document.body.appendChild(createElement('div', { id: 'uiToasts', class: 'ui-toasts', role: 'status', 'aria-live': 'polite' }));
+
+  const toast = createElement('div', { class: 'ui-toast has-action' }, `
+    <span class="ui-toast-text">${escapeHtml(String(message))}</span>
+    <button type="button" class="ui-toast-btn">${escapeHtml(actionLabel)}</button>
+  `);
+  wrap.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+
+  let done = false;
+  const remove = () => {
+    if (done) return;
+    done = true;
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 250);
+  };
+  toast.querySelector('.ui-toast-btn').onclick = (e) => {
+    e.stopPropagation();
+    if (done) return;
+    remove();
+    onAction?.();
+  };
+  setTimeout(remove, ms);
+  return remove;
 }
 
 function buildUiModal({ message, kind, defaultValue = '', okText = 'موافق', cancelText = 'إلغاء' }) {
@@ -607,6 +723,8 @@ function buildUiModal({ message, kind, defaultValue = '', okText = 'موافق',
     overlay.appendChild(box);
     document.body.appendChild(overlay);
     requestAnimationFrame(() => overlay.classList.add('show'));
+    // التأكيد يبدأ على زرّ الموافقة، والإدخال على الحقل نفسه (أدناه)
+    openModalFocus(overlay, box, kind === 'prompt' ? box.querySelector('#uiModalInput') : box.querySelector('[data-act="ok"]'));
 
     const input = box.querySelector('#uiModalInput');
     if (input) {
@@ -640,7 +758,7 @@ function buildUiModal({ message, kind, defaultValue = '', okText = 'موافق',
 // إشعار غير حاجب — يظهر ويختفي وحده
 function uiAlert(message) {
   const wrap = document.getElementById('uiToasts') ||
-    document.body.appendChild(createElement('div', { id: 'uiToasts', class: 'ui-toasts' }));
+    document.body.appendChild(createElement('div', { id: 'uiToasts', class: 'ui-toasts', role: 'status', 'aria-live': 'polite' }));
 
   const toast = createElement('div', { class: 'ui-toast' },
     escapeHtml(String(message)).replace(/\n/g, '<br>'));
