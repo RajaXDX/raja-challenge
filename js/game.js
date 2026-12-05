@@ -577,7 +577,7 @@ function renderSetupSummary() {
     <div class="ss-title">📋 ملخّص الجولة</div>
     <div class="ss-line">${teamsLine}</div>
     <div class="ss-line">⏱️ ${questionSeconds ? questionSeconds + ' ثانية للسؤال' : 'بلا مؤقّت'}
-      · 💰 ${betEnabled ? 'سؤال مراهنة في الختام' : 'بلا مراهنة'}
+      · ⭐ ${betEnabled ? 'سؤال ذهبي في الختام' : 'بلا سؤال ذهبي'}
       · 🗂️ ${n} / ${MAX_CATS} فئات</div>
     ${short}
   `;
@@ -3904,10 +3904,19 @@ function finishAnsweredQuestion() {
   }
 }
 
-/* ============================= سؤال المراهنة الأخير ============================= */
+/* ============================= السؤال الذهبي الأخير ============================= */
 /*
-  خاتمة الجولة: بعد آخر خلية، كل فريق يراهن بجزء من نقاطه على سؤال صعب واحد.
-  صحّ يربحها، غلط يخسرها.
+  خاتمة الجولة: بعد آخر خلية، سؤال صعب واحد يجيب عنه الفريقان. صحّ يكسب
+  `GOLDEN_POINTS`، وغلط لا يخسر شيئاً.
+
+  ⛔ **كان «سؤال المراهنة» — كل فريق يراهن بجزء من نقاطه — وأُلغي الرهان
+  2026-12-05.** آبل رفضت النسخة 1.0 (6) آلياً: الرهان يُصنَّف «مراهنة محاكاة»
+  (Simulated Gambling)، وهذا التصنيف يشترط حساب مطوّر **شركة** لا فرد. لا
+  تُرجِع اختيار المبلغ ولا خصم الخطأ دون حساب شركة وتعديل استبيان التصنيف.
+  الآلية أدناه (القفل والدمج والبثّ) بقيت كما هي: المبلغ صار ثابتاً ومقفولاً
+  من البداية، فتُتخطّى شاشة الرهان ويُعرض السؤال مباشرة.
+
+  (الملاحظات التالية من نسخة الرهان، وما زال معناها صحيحاً للآلية.)
 
   ⚠️ **المراهنة سرّية حتى يقفل الفريقان**: الرقم لا يظهر للطرف الآخر قبل ذلك.
   وهذا يلزم حتى في الوضع المحلي — الفريقان على جهاز واحد، فلو بقي رقم الأول
@@ -3921,8 +3930,9 @@ function finishAnsweredQuestion() {
   «ما عُرض» محلية لكل جهاز.
 */
 
-const BET_MAX = 1000;
-const BET_STEPS = [0, 250, 500, 750, 1000];
+const GOLDEN_POINTS = 500;   // نقاط ثابتة لمن أجاب صح — لا رهان ولا خصم
+const BET_MAX = GOLDEN_POINTS;
+const BET_STEPS = [GOLDEN_POINTS];
 
 let betEnabled = loadJSON('mr_bet', true);
 let betState = null;
@@ -4001,8 +4011,9 @@ function startBetRound(hadControl) {
   if (!picked) return false;   // لا سؤال صعب متاح — لا نُعلّق اللعبة
 
   betState = {
-    bets:    { A: 0, B: 0 },
-    locked:  { A: false, B: false },
+    // لا رهان: المبلغ ثابت ومقفول للفريقين من البداية (راجع رأس القسم)
+    bets:    { A: GOLDEN_POINTS, B: GOLDEN_POINTS },
+    locked:  { A: true, B: true },
     answers: { A: null, B: null },
     judged:  { A: null, B: null },   // الوضع المحلي: حكم من على الجهاز
     revealed: false,
@@ -4076,8 +4087,9 @@ function renderBet() {
   if (!wrap || !betState) return;
 
   if (betState.resolved) return renderBetResult(wrap);
-  if (betState.locked.A && betState.locked.B) return renderBetQuestion(wrap);
-  renderBetWagers(wrap);
+  // لا شاشة رهان بعد الآن (راجع رأس القسم): حتى لو وصلت حالة قديمة غير
+  // مقفولة من جهاز على نسخة سابقة، نعرض السؤال مباشرة ولا نعرض اختيار مبلغ
+  renderBetQuestion(wrap);
 }
 
 function renderBetWagers(wrap) {
@@ -4168,7 +4180,7 @@ function lockBet(team) {
 }
 
 async function skipBet() {
-  if (!await uiConfirm('تتخطّى سؤال المراهنة وتروح لشاشة الفوز؟')) return;
+  if (!await uiConfirm('تتخطّى السؤال الذهبي وتروح لشاشة الفوز؟')) return;
   if (betState) { betState.resolved = true; betState.outcome = null; }
   finishBet();
 }
@@ -4179,8 +4191,7 @@ function renderBetQuestion(wrap) {
   const online = isOnlineGame() && Array.isArray(item.choices);
   const letters = ['أ', 'ب', 'ج', 'د'];
 
-  const wagers = `<div class="bet-wagers" aria-live="polite">${['A', 'B'].map(t =>
-    `<span class="bet-wager ${t}">${t === 'A' ? '🟢' : '🟡'} ${escapeHtml(getTeamName(t))} راهن بـ <b>${Number(betState.bets[t]) || 0}</b></span>`).join('')}</div>`;
+  const wagers = `<div class="bet-wagers" aria-live="polite"><span class="bet-wager">الإجابة الصحيحة تكسب <b>${GOLDEN_POINTS}</b> نقطة — والخطأ ما يخصم شيئاً</span></div>`;
 
   const chips = ['A', 'B'].map(t => {
     const done = !!betState.answers[t];
@@ -4190,7 +4201,7 @@ function renderBetQuestion(wrap) {
   if (online) {
     const pending = mine.filter(t => !betState.answers[t]);
     wrap.innerHTML = `
-      <div class="bet-qhead">💰 سؤال المراهنة — ${escapeHtml(betState.cat || '')}</div>
+      <div class="bet-qhead">⭐ السؤال الذهبي — ${escapeHtml(betState.cat || '')}</div>
       ${wagers}
       ${questionVisual(item)}
       <div class="qtext">${escapeHtml(item.question || '')}</div>
@@ -4215,7 +4226,7 @@ function renderBetQuestion(wrap) {
   // محلي: يُكشف الجواب ثم يُحكَم على كل فريق
   const judgedBoth = betState.judged.A !== null && betState.judged.B !== null;
   wrap.innerHTML = `
-    <div class="bet-qhead">💰 سؤال المراهنة — ${escapeHtml(betState.cat || '')}</div>
+    <div class="bet-qhead">⭐ السؤال الذهبي — ${escapeHtml(betState.cat || '')}</div>
     ${wagers}
     ${questionVisual(item)}
     <div class="qtext">${escapeHtml(item.question || '')}</div>
@@ -4273,9 +4284,9 @@ function resolveBet() {
   const outcome = {};
 
   ['A', 'B'].forEach(t => {
-    const amount = Math.min(Number(betState.bets[t]) || 0, BET_MAX);
+    const amount = GOLDEN_POINTS;
     const correct = online ? !!betState.answers[t]?.correct : betState.judged[t] === true;
-    const delta = correct ? amount : -amount;
+    const delta = correct ? amount : 0;   // الخطأ لا يُخصم منه شيء
     outcome[t] = { amount, correct, delta };
     scores[t] = Math.max(0, (Number(scores[t]) || 0) + delta);
   });
@@ -4293,18 +4304,18 @@ function renderBetResult(wrap) {
   const o = betState.outcome;
 
   if (!o) {   // تُخُطّيت المراهنة
-    wrap.innerHTML = '<div class="bet-qhead">تُخُطّيت المراهنة</div>' +
+    wrap.innerHTML = '<div class="bet-qhead">تُخُطّي السؤال الذهبي</div>' +
       '<button class="btn-main btn-primary" id="betEndBtn">شوف الفائز 🏆</button>';
   } else {
     wrap.innerHTML = `
-      <div class="bet-qhead">💰 نتيجة المراهنة</div>
+      <div class="bet-qhead">⭐ نتيجة السؤال الذهبي</div>
       <div class="bet-answer">الإجابة: ${escapeHtml(betState.item?.answer || '')}</div>
       <div class="bet-cards">
         ${['A', 'B'].map(t => `
           <div class="bet-card ${t} result ${o[t].correct ? 'win' : 'lose'}">
             <div class="bet-team">${t === 'A' ? '🟢' : '🟡'} ${escapeHtml(getTeamName(t))}</div>
             <div class="bet-verdict">${o[t].correct ? '✅ صحيحة' : '❌ خاطئة'}</div>
-            <div class="bet-delta">${o[t].delta >= 0 ? '+' : ''}${o[t].delta}</div>
+            <div class="bet-delta">+${o[t].delta}</div>
             <div class="bet-total" data-team="${t}">${scores[t]}</div>
           </div>`).join('')}
       </div>
@@ -4517,9 +4528,9 @@ function renderEndSummary() {
   if (betState?.outcome) {
     const o = betState.outcome;
     betRow = `<div class="sum-bet">
-      💰 المراهنة:
+      ⭐ السؤال الذهبي:
       ${['A', 'B'].map(t => `<span class="sum-bet-one ${o[t].correct ? 'win' : 'lose'}">${icon(t)} ${escapeHtml(getTeamName(t))}
-        <b class="sum-ltr">${o[t].delta >= 0 ? '+' : ''}${o[t].delta}</b></span>`).join('')}
+        <b class="sum-ltr">+${o[t].delta}</b></span>`).join('')}
     </div>`;
   }
 
@@ -4642,7 +4653,7 @@ function renderResumeCard() {
   const info = document.getElementById('homeResumeInfo');
   if (info) {
     info.textContent = `${m.teamSetup?.A?.name || 'أ'} ${m.scores?.A || 0} – ${m.scores?.B || 0} ${m.teamSetup?.B?.name || 'ب'} · `
-      + (left ? `باقي ${left === 1 ? 'سؤال واحد' : left === 2 ? 'سؤالان' : left <= 10 ? left + ' أسئلة' : left + ' سؤالاً'}` : 'سؤال المراهنة')
+      + (left ? `باقي ${left === 1 ? 'سؤال واحد' : left === 2 ? 'سؤالان' : left <= 10 ? left + ' أسئلة' : left + ' سؤالاً'}` : 'السؤال الذهبي')
       + ` · ${timeAgo(m.at)}`;
   }
   btn.style.display = '';

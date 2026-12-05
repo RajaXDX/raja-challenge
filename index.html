@@ -267,7 +267,7 @@
     <section class="about-sec active" id="about-play">
       <p class="about-lead">
         فريقان يتنافسان على لوحة من <b>6 فئات</b> × <b>3 مستويات</b> —
-        ثمانية عشر سؤالاً — ثم يُختَم كل شيء بـ<b>سؤال مراهنة</b> قادر على قلب النتيجة.
+        ثمانية عشر سؤالاً — ثم يُختَم كل شيء بـ<b>سؤال ذهبي</b> قادر على قلب النتيجة.
       </p>
 
       <div class="about-step">
@@ -302,10 +302,10 @@
           <ul class="about-list">
             <li><b>ست فئات</b> بالضبط — هي لوحة الجولة.</li>
             <li><b>وقت السؤال</b>: بدون مؤقّت، أو 20 / 30 / 45 ثانية.</li>
-            <li><b>سؤال المراهنة الأخير</b>: مفعّل أو مطفأ.</li>
+            <li><b>السؤال الذهبي الأخير</b>: مفعّل أو مطفأ.</li>
           </ul>
           <figure class="about-shot">
-            <img src="assets/help/cats.webp" alt="شاشة اختيار الفئات مع مؤقّت السؤال ومفتاح المراهنة" loading="lazy" width="900" height="994">
+            <img src="assets/help/cats.webp" alt="شاشة اختيار الفئات مع مؤقّت السؤال ومفتاح السؤال الذهبي" loading="lazy" width="900" height="994">
             <figcaption>الفئات المتاحة، والمختار منها يُعلَّم بعلامة ✓</figcaption>
           </figure>
         </div>
@@ -344,18 +344,13 @@
       </div>
 
       <div class="about-step">
-        <div class="about-step-head"><span class="about-num">6</span> سؤال المراهنة الأخير</div>
+        <div class="about-step-head"><span class="about-num">6</span> السؤال الذهبي الأخير</div>
         <div class="about-body">
           <ul class="about-list">
             <li>يأتي بعد آخر خلية، وسؤاله <b>صعب ومن فئة خارج اللوحة</b> حتى يفاجئ الفريقين.</li>
-            <li>كل فريق يراهن بما يشاء حتى <b>1000</b> نقطة، ولا يتجاوز رهانُه رصيدَه.</li>
-            <li>الرقم <b>سرّي</b> لا يراه الفريق الآخر حتى يقفل الاثنان.</li>
-            <li>إجابة صحيحة تكسبه رهانه، وخاطئة تخسره إياه.</li>
+            <li>يجيب عنه الفريقان، وكل إجابة صحيحة تكسب <b>500</b> نقطة.</li>
+            <li>الإجابة الخاطئة <b>ما تخصم شيئاً</b>.</li>
           </ul>
-          <figure class="about-shot">
-            <img src="assets/help/bet.webp" alt="شاشة سؤال المراهنة: كل فريق يختار رهانه سرّاً" loading="lazy" width="900" height="394">
-            <figcaption>فريق أقفل رهانه والآخر ما زال يختار — والأرقام مخفية</figcaption>
-          </figure>
         </div>
       </div>
 
@@ -469,7 +464,7 @@
           <li>كل فئة ثلاثة مستويات: <b>سهل</b> ← خانة 100، <b>متوسط</b> ← خانة 250، <b>صعب</b> ← خانة 400.</li>
           <li>الجولة الواحدة تأخذ <b>ست فئات فقط</b> من الفئات كلها، فلا تتشابه لوحتان.</li>
           <li>السؤال المعروض لا يُعاد داخل الجلسة نفسها، والاختيار من داخل المستوى عشوائي.</li>
-          <li>سؤال المراهنة يُنتقى من مستوى <b>صعب</b> ومن فئة <b>خارج</b> فئات اللوحة.</li>
+          <li>السؤال الذهبي يُنتقى من مستوى <b>صعب</b> ومن فئة <b>خارج</b> فئات اللوحة.</li>
         </ul>
       </div>
 
@@ -655,7 +650,7 @@
     <div class="timer-picker" id="timerPicker" role="group" aria-labelledby="timerLabel"></div>
   </div>
   <div class="timer-row">
-    <span class="timer-label" id="betLabel">💰 سؤال المراهنة الأخير</span>
+    <span class="timer-label" id="betLabel">⭐ السؤال الذهبي الأخير</span>
     <div class="timer-picker"><button type="button" class="timer-opt" id="betToggle" aria-labelledby="betLabel betToggle">مفعّل ✓</button></div>
   </div>
   <div class="cat-grid" id="catGrid" role="group" aria-label="الفئات الجاهزة"></div>
@@ -696,7 +691,7 @@
   <div class="board-wrap"><div class="board" id="board"></div></div>
 </div>
 
-<!-- شاشة سؤال المراهنة الأخير -->
+<!-- شاشة السؤال الذهبي الأخير (كان سؤال المراهنة — راجع game.js) -->
 <div class="screen" id="screen-bet">
   <div class="bet-wrap" id="betBody"></div>
 </div>
@@ -988,7 +983,7 @@
 <script src="js/bans.js?v=20261129d"></script>
 <script src="js/friends.js?v=20261129d"></script>
 <script src="js/profile.js?v=20261129d"></script>
-<script src="js/game.js?v=20261129d"></script>
+<script src="js/game.js?v=20261205a"></script>
 <script src="js/admin.js?v=20261129d"></script>
 <script src="js/sync.js?v=20261129d"></script>
 <script src="js/rooms.js?v=20261129d"></script>
