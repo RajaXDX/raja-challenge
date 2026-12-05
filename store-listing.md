@@ -115,7 +115,7 @@
 | Health or Wellness Topics | NO | |
 | Guns or Other Weapons | **INFREQUENT** | ٩ إشارات للسيف: أمثال وشعار الدولة |
 | Realistic Violence | NONE | معارك تاريخية نصّاً بلا تصوير |
-| Simulated Gambling | **INFREQUENT** | «سؤال المراهنة الأخير» على النقاط |
+| Simulated Gambling | **NONE** | ⛔ كانت INFREQUENT ورُفض 1.0 (6) آلياً: المراهنة المحاكاة تشترط حساب **شركة**. أُلغي الرهان وصار «السؤال الذهبي» بنقاط ثابتة (2026-12-05) |
 | Contests | **FREQUENT** | منافسة فريقين ولوحة صدارة |
 | Gambling · Loot Boxes | NO | |
 

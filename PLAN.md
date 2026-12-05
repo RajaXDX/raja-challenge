@@ -2448,6 +2448,14 @@ supabase-feedback.sql       question_reports + game_ratings  ⚠️ لم يُش�
   ⚠️ حُجب الإرسال أولاً بنموذجي امتثال للصين (Security Assessment و AI
   Generated Content) — الحل: استبعاد **الصين وفيتنام** من التوفّر (مع كوريا).
   الإصدار يُنشر تلقائياً بعد القبول (AFTER_APPROVAL).
+
+- [x] **97. رفض آلي لـ1.0 (6) ← «السؤال الذهبي» بدل المراهنة** — 2026-12-05 (commit 6d7aa5b)
+  آبل (2.3.6 Accurate Metadata): التصنيف يقول «مراهنة محاكاة» والحساب **فردي**،
+  وهذا يشترط حساب شركة. بقرار صاحب المشروع أُلغي الرهان **في الموقع والتطبيق**:
+  آخر سؤال يكسب `GOLDEN_POINTS` (500) لمن أجاب صح ولا يُخصم من المخطئ، وشاشة
+  اختيار المبلغ لا تُعرض. آلية `betState` (قفل/دمج/بثّ) باقية بمبلغ ثابت مقفول.
+  `gamblingSimulated` صار NONE عبر الـAPI، وبناء 7 للإرسال من جديد.
+  ⛔ لا تُرجع الرهان دون حساب شركة — يعيد الرفض نفسه.
   - [x] App Information: العنوان الفرعي، Games ← Trivia/Family، Secondary
     Entertainment، Content Rights — 2026-11-11
   - [x] Age Rating: **13+** (الإجابات في `store-listing.md`) — 2026-11-11
