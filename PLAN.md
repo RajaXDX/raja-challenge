@@ -2456,6 +2456,11 @@ supabase-feedback.sql       question_reports + game_ratings  ⚠️ لم يُش�
   اختيار المبلغ لا تُعرض. آلية `betState` (قفل/دمج/بثّ) باقية بمبلغ ثابت مقفول.
   `gamblingSimulated` صار NONE عبر الـAPI، وبناء 7 للإرسال من جديد.
   ⛔ لا تُرجع الرهان دون حساب شركة — يعيد الرفض نفسه.
+  ✅ **أُعيد الإرسال 2026-12-05: 1.0 (7) — WAITING_FOR_REVIEW.**
+  📌 إعادة الإرسال بالـAPI بعد رفض: الطلب القديم (UNRESOLVED_ISSUES) لا يقبل
+  عنصراً جديداً، و`submitted:true` عليه يردّ «Version is not ready» بلا نهاية.
+  الحل: `canceled:true` على القديم، انتظر حتى يصير COMPLETE، ثم طلب جديد
+  بعنصر النسخة نفسها ثم `submitted:true`.
   - [x] App Information: العنوان الفرعي، Games ← Trivia/Family، Secondary
     Entertainment، Content Rights — 2026-11-11
   - [x] Age Rating: **13+** (الإجابات في `store-listing.md`) — 2026-11-11
